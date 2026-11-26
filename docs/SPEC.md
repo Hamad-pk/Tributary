@@ -182,4 +182,4 @@ approved as written (see DESIGN-DECISIONS, Decision authority). Answers received
 2. Governor: the deployer key, documented as a centralisation point.
 3. C7 (auditor rotation) stays until time actually slips.
 
-Still open: names for LICENSE, NOTICE and the README author list.
+License holder: Hamad-pk (LICENSE and NOTICE). Still open: any other team members for the README author list and the hackathon registration.

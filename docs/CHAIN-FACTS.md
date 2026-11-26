@@ -47,21 +47,24 @@ official DoraHacks rules win over anything in the kit.
 | No supported account-abstraction bundler or paymaster | FAQ |
 | Kit ships `tools/check-shanghai.mjs` and a fork workflow `anvil --fork-url ... --hardfork shanghai` | Tooling |
 
-## LLM providers (evidence: [evidence/llm-signup-run-1.md](evidence/llm-signup-run-1.md), the later of two runs)
+## LLM providers (three runs; raw output of runs 2 and 3 in `docs/evidence/`)
+
+Run 1 was only seen in the owner's terminal. Run 2 is [evidence/llm-signup-run-2.md](evidence/llm-signup-run-2.md).
+Run 3 is [evidence/llm-signup-run-3.md](evidence/llm-signup-run-3.md).
 
 | Fact | Status |
 |---|---|
-| Google AI Studio key works from the owner's network: the model list was returned | Verified |
-| A model in Google's list may not be usable: `gemini-2.5-flash-lite` returned HTTP 404 "no longer available to new users" and named `gemini-3.5-flash-lite` as the replacement | Verified |
-| OpenRouter public model list reachable (HTTP 200) | Verified |
-| OpenRouter free `google/gemma-4-31b-it:free` generate: HTTP 429 (upstream shared-pool rate limit) in the first run, HTTP 200 with the expected answer in the second | Verified in both runs; the first run's raw output existed only in the owner's terminal |
-| A successful Google generate call with `gemini-3.5-flash-lite`, and that model's daily request limit | Pending |
+| Google AI Studio key works from the owner's network in Pakistan | Verified (runs 2 and 3) |
+| A model in Google's list may not be usable: `gemini-2.5-flash-lite` returned HTTP 404 "no longer available to new users" and named `gemini-3.5-flash-lite` as the replacement | Verified (run 2) |
+| `gemini-3.5-flash-lite` generate call: HTTP 200, answer `pong`, `modelVersion` `gemini-3.5-flash-lite`. The response also carries an opaque `thoughtSignature` field that an adapter must ignore | Verified (run 3) |
+| OpenRouter public model list reachable (HTTP 200) | Verified (runs 2 and 3) |
+| OpenRouter free `google/gemma-4-31b-it:free` generate: HTTP 429 in run 1, HTTP 200 `pong` in run 2, HTTP 429 in run 3 (upstream shared-pool rate limit) | Verified; unreliable, so fallback only |
 
 ## Still open
 
 | Item | How it gets settled |
 |---|---|
-| A successful free-tier generate call from Google AI Studio, and its daily request limit | `spike/llm-signup-test.sh` with `GOOGLE_MODEL=gemini-3.5-flash-lite` |
+| Daily request limit of the pinned Google model (owner reads it in AI Studio); until known the live budget defaults to 20 calls per day | owner |
 | Explorer "Full Match" instead of "Partial Match" (hypothesis: `bytecode_hash = "none"` removes the metadata hash the explorer compares) | test at the first real deployment |
 | ERC-8004 registry on Aevum (optional) | later |
 | Other DoraHacks entries in the crowdfunding track | re-check when visible |

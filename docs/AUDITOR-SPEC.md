@@ -41,13 +41,16 @@ Report(uint256 campaignId,bytes32 contentHash,uint8 tier,uint256 flags,uint256 p
 
 ## 5. Modes and providers
 - **Mock (default):** deterministic, needs no keys, reproduces every demo scene.
-- **Live:** provider adapter over OpenAI-compatible endpoints. Provider order is configuration:
-  Google AI Studio, then OpenRouter, then nothing. Every report records provider, exact model and mode.
+- **Live:** provider adapters behind one interface: Google's native `generateContent` API and
+  OpenRouter's OpenAI-compatible chat API (both exercised in the spike). Provider order is
+  configuration: Google AI Studio, then OpenRouter, then nothing. Default pinned model:
+  `gemini-3.5-flash-lite`. The adapter reads only the text parts of the first candidate and
+  ignores opaque fields such as `thoughtSignature`. Every report records provider, exact model and mode.
 - **Pre-generated:** reports for the seeded campaigns are generated ahead of time, signed and
   committed, so judging never depends on a live API.
 - Evidence behind these rules (CHAIN-FACTS): a Google model that appeared in the model list returned
-  "no longer available to new users" on use, and an OpenRouter free model once returned a transient
-  rate-limit. Models can disappear or throttle without notice.
+  "no longer available to new users" on use, and an OpenRouter free model returned a rate-limit in two of
+  three runs. Models can disappear or throttle without notice.
 
 ## 6. Failure modes
 | Failure | Behaviour |
@@ -60,7 +63,7 @@ Report(uint256 campaignId,bytes32 contentHash,uint8 tier,uint256 flags,uint256 p
 
 ## 7. Safety limits
 Per-address rate limit, input size cap (8 KB), control characters stripped, no URL fetching,
-no names or locations sent to the model, and a daily budget set below the provider's free quota.
+no names or locations sent to the model, and a daily live budget set below the provider's free quota (default 20 calls until the real quota is confirmed).
 The signing key and the model key live only in environment variables; the README names a KMS as the
 production path and the model key is revoked after the hackathon. Only fictional data is sent live.
 

@@ -99,12 +99,12 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
   model through a provider-agnostic adapter. Reports for seeded campaigns are pre-generated,
   signed and committed. A timeout or invalid output falls back to the open-as-High path.
 - **Provider order (from the spike):** Google AI Studio first, OpenRouter second, then nothing.
-  Evidence from two runs: the Google key listed models, but generating with `gemini-2.5-flash-lite`
-  returned 404 "no longer available to new users" (the message names `gemini-3.5-flash-lite`), so a
-  model list is not proof of access. OpenRouter's free `google/gemma-4-31b-it:free` returned a
-  transient HTTP 429 in the first run and a normal answer in the second. Both providers can change
-  under us, so the model is pinned and recorded in every report, retries are cached, and live AI is
-  never required.
+  Default pinned model: Google `gemini-3.5-flash-lite`. Evidence across three runs:
+  `gemini-2.5-flash-lite` appeared in Google's model list but returned 404 "no longer available to
+  new users", so a list is not proof of access; `gemini-3.5-flash-lite` then returned a normal answer
+  (HTTP 200). OpenRouter's free `google/gemma-4-31b-it:free` returned 429, then 200, then 429, so it is
+  a fallback at best. Models can disappear or throttle without notice, so the model is pinned and
+  recorded in every report, retries are cached, and live AI is never required.
 - **Costs:** live AI is never required for judging. If both providers fail, the roadmap's rule
   stands: drop the live-AI claim from the pitch and ship the mock.
-- **Evidence:** docs/evidence/llm-signup-run-1.md.
+- **Evidence:** docs/evidence/llm-signup-run-2.md and llm-signup-run-3.md.

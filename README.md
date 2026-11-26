@@ -29,5 +29,9 @@ line or every decision, and no independent security review has happened. Passing
 treated as proof of security. Treat every claim here as the engineer's claim and check it against
 the tests and the evidence files in `docs/evidence/`.
 
+## Authors
+Hamad-pk (owner and copyright holder). Engineering by an AI engineer, as described in the
+AI-assistance note above.
+
 ## License
 MIT. See [LICENSE](LICENSE).
