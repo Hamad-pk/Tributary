@@ -1,7 +1,7 @@
-# SPEC v0 (draft for owner approval)
+# SPEC v0
 
-Status: **DRAFT.** Every number marked **[P-n]** is an engineer's proposal with a reason and is
-not final until the owner approves or changes it. Facts about Aevum and tUSD8 come only from
+Status: **APPROVED v0 by owner delegation** (see DESIGN-DECISIONS, Decision authority). Every number
+marked **[P-n]** is an engineer's decision with a reason; it changes only by a written decision. Facts about Aevum and tUSD8 come only from
 [CHAIN-FACTS](CHAIN-FACTS.md). Decisions and alternatives are in
 [DESIGN-DECISIONS](DESIGN-DECISIONS.md); trust analysis is in [ACTORS-AND-TRUST](ACTORS-AND-TRUST.md).
 
@@ -69,6 +69,13 @@ Boundary rules (each gets an exact-boundary test): `contribute` allowed while
 **Demo deployments** pass compressed windows to the constructor, but the contract enforces floors
 (D-6): every window at least 30 seconds, funding duration at least 60 seconds, idle limit at
 least 120 seconds. The frontend reads the parameters on-chain and shows a demo-mode banner.
+
+**Demo funding.** The owner can obtain only 5 tUSD8 and 1 tQDAY from the faucet, so the demo reuses
+the same tokens: payouts and bonds are withdrawn and passed on to the next actor. Goal, contribution
+and history thresholds are constructor parameters with floors: minimum goal at least 0.1 tUSD8,
+history minimum raised at least 0.1 tUSD8, history minimum backers at least 2. Demo values: minimum
+goal 0.5, minimum contribution 0.01, history minimum raised 0.5, history minimum backers 2.
+Production defaults stay as in the table above.
 
 ## 5. Baseline tier rules [P-10]
 
@@ -156,11 +163,23 @@ accepted but ignored by the max rule.
 | AUTH-3 | No role can move tokens except by crediting and then withdrawing from its own `owed` |
 | AUTH-4 | The governor can only rotate the auditor, after the timelock |
 | AUTH-5 | A creator cannot contribute to their own campaign (limitation: other addresses can) |
+| TIER-6 | A campaign earns history credit only with at least `historyMinRaised` raised and `historyMinBackers` distinct backers |
+| ACC-5 | Tokens sent directly to the contract are never credited to anyone |
+| ACC-6 | Every incoming transfer is checked by balance delta and the call reverts unless it equals the requested amount |
+| ACC-7 | `owed` is zeroed before any token transfer in `withdraw` |
+| SAFE-6 | Time boundaries are exactly as in LIFECYCLE and each has a boundary test |
+| SAFE-7 | At most one report is accepted per campaign, and only while PendingReport |
+| SAFE-8 | The constructor enforces the demo floors; no window or threshold can be set below them |
+| AUTH-6 | `withdraw` only ever pays the caller's own `owed` |
+| AUTH-7 | A contribution authorization is bound to its campaign and can only be used through the payee path |
 
-## 11. Open questions for the owner
+## 11. Owner decisions
 
-1. Approve or change P-1 to P-12.
-2. How much tUSD8 can you realistically get for seeding demo history? Demo goals depend on it.
-3. Names for LICENSE, NOTICE and the README author list.
-4. Who holds the governor key? Proposal: the deployer, documented as a centralisation point.
-5. Keep C7 (auditor rotation) until time actually slips? Proposal: yes.
+The owner delegated every design decision to the engineer, so P-1 to P-12 and D-1 to D-9 are
+approved as written (see DESIGN-DECISIONS, Decision authority). Answers received:
+
+1. Demo funds: 5 tUSD8 and 1 tQDAY. Handled by reuse and lower demo thresholds (section 4).
+2. Governor: the deployer key, documented as a centralisation point.
+3. C7 (auditor rotation) stays until time actually slips.
+
+Still open: names for LICENSE, NOTICE and the README author list.

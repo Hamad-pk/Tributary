@@ -19,5 +19,11 @@ jobs:
         env:
           FOUNDRY_PROFILE: ci
         run: forge test -vvv
+  traceability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Traceability (IDs, threats, tests)
+        run: python3 scripts/check_traceability.py
 # Jobs are added only when the thing they check exists (opcode check, Slither, invariants,
-# traceability, auditor red-team, frontend, secret scan). A gate that does not exist is not faked.
+# auditor red-team, frontend, secret scan). A gate that does not exist is not faked.

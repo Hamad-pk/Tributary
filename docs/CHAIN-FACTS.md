@@ -47,20 +47,21 @@ official DoraHacks rules win over anything in the kit.
 | No supported account-abstraction bundler or paymaster | FAQ |
 | Kit ships `tools/check-shanghai.mjs` and a fork workflow `anvil --fork-url ... --hardfork shanghai` | Tooling |
 
-## LLM providers (run 1, evidence: [evidence/llm-signup-run-1.md](evidence/llm-signup-run-1.md))
+## LLM providers (evidence: [evidence/llm-signup-run-1.md](evidence/llm-signup-run-1.md), the later of two runs)
 
 | Fact | Status |
 |---|---|
-| Google AI Studio key accepted from the owner's network in Pakistan: the model list was returned (includes `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-3.1-flash-lite`, `gemma-4-31b-it`) | Verified |
+| Google AI Studio key works from the owner's network: the model list was returned | Verified |
+| A model in Google's list may not be usable: `gemini-2.5-flash-lite` returned HTTP 404 "no longer available to new users" and named `gemini-3.5-flash-lite` as the replacement | Verified |
 | OpenRouter public model list reachable (HTTP 200) | Verified |
-| OpenRouter free `google/gemma-4-31b-it:free` generate call returned HTTP 429, rate-limited upstream in a shared pool | Verified; free route is unreliable |
-| A successful Google generate call and the daily request limit of the chosen model | Pending; recorded in the next facts update |
+| OpenRouter free `google/gemma-4-31b-it:free` generate: HTTP 429 (upstream shared-pool rate limit) in the first run, HTTP 200 with the expected answer in the second | Verified in both runs; the first run's raw output existed only in the owner's terminal |
+| A successful Google generate call with `gemini-3.5-flash-lite`, and that model's daily request limit | Pending |
 
 ## Still open
 
 | Item | How it gets settled |
 |---|---|
-| A successful free-tier generate call from Google AI Studio, and its daily request limit | `spike/llm-signup-test.sh` with `GOOGLE_MODEL` set |
+| A successful free-tier generate call from Google AI Studio, and its daily request limit | `spike/llm-signup-test.sh` with `GOOGLE_MODEL=gemini-3.5-flash-lite` |
 | Explorer "Full Match" instead of "Partial Match" (hypothesis: `bytecode_hash = "none"` removes the metadata hash the explorer compares) | test at the first real deployment |
 | ERC-8004 registry on Aevum (optional) | later |
 | Other DoraHacks entries in the crowdfunding track | re-check when visible |

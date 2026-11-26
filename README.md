@@ -21,10 +21,13 @@ earlier repository. The development method (specification first, requirement IDs
 matrix, honest limitations) is borrowed from TrustLayer. See [NOTICE](NOTICE).
 
 ## AI-assistance note
-This project is built with substantial AI assistance (Claude, by Anthropic) acting as
-engineer, with the human owner specifying, reviewing and explaining each increment before it
-is accepted. Passing tests is not treated as proof of security; see the roadmap's explain-back
-rule. Details of what was AI-written and how it was reviewed will be kept current in this section.
+Tributary's design, specification and code are written by an AI engineer (Claude, by Anthropic).
+The human owner sets the goal, supplies accounts and testnet funds, runs the deployments and tests
+on their own machine, and accepted the design by delegating all design decisions to the engineer
+(recorded in [docs/DESIGN-DECISIONS.md](docs/DESIGN-DECISIONS.md)). The owner did not review every
+line or every decision, and no independent security review has happened. Passing tests is not
+treated as proof of security. Treat every claim here as the engineer's claim and check it against
+the tests and the evidence files in `docs/evidence/`.
 
 ## License
 MIT. See [LICENSE](LICENSE).

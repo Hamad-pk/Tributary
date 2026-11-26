@@ -1,8 +1,17 @@
 # Design decisions D-1 to D-9
 
-Status of every decision: **Proposed**, awaiting owner approval. The roadmap fixes only D-6 and D-9
-in outline; the rest are engineer proposals. Under the roadmap's change rule, D-5 deliberately
-changes the roadmap's "permit contributions" plan, and that change is recorded here.
+Status of every decision: **Approved** by owner delegation (see Decision authority below). The
+roadmap fixes only D-6 and D-9 in outline; the rest are the engineer's decisions. Under the
+roadmap's change rule, D-5 deliberately changes the roadmap's "permit contributions" plan, and that
+change is recorded here.
+
+## Decision authority
+
+The owner stated that every decision made by the engineer is accepted and that no challenge or
+explain-back is required. This waives the roadmap's explain-back rule for the specification phase.
+Consequences, recorded so nothing is hidden: the design and code are written by the AI engineer
+without line-by-line owner review; the README's AI-assistance note says so; no independent review
+has happened. Decisions change only by a written entry in this file.
 
 Format: decision, alternatives, why, costs, evidence, and what would change the decision.
 
@@ -89,10 +98,13 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
 - **Decision (from the roadmap):** deterministic mock is the default. Live mode calls a free-tier
   model through a provider-agnostic adapter. Reports for seeded campaigns are pre-generated,
   signed and committed. A timeout or invalid output falls back to the open-as-High path.
-- **Provider order (proposed, from the spike):** Google AI Studio first, OpenRouter second.
-  Evidence: the Google key listed models from Pakistan; OpenRouter's public list was reachable,
-  but its free Gemma route returned HTTP 429 from the upstream provider's shared pool. The
-  stable-not-preview rule applies, and model plus version are recorded in every report.
+- **Provider order (from the spike):** Google AI Studio first, OpenRouter second, then nothing.
+  Evidence from two runs: the Google key listed models, but generating with `gemini-2.5-flash-lite`
+  returned 404 "no longer available to new users" (the message names `gemini-3.5-flash-lite`), so a
+  model list is not proof of access. OpenRouter's free `google/gemma-4-31b-it:free` returned a
+  transient HTTP 429 in the first run and a normal answer in the second. Both providers can change
+  under us, so the model is pinned and recorded in every report, retries are cached, and live AI is
+  never required.
 - **Costs:** live AI is never required for judging. If both providers fail, the roadmap's rule
   stands: drop the live-AI claim from the pitch and ship the mock.
 - **Evidence:** docs/evidence/llm-signup-run-1.md.

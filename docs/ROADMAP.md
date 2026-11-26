@@ -34,8 +34,9 @@ still locked. The AI never touches funds.
 - **Function cards.** Every function is documented before it is accepted: what it does,
   why it is needed, who can call it, what can go wrong, how it is tested (by ID), and
   security considerations.
-- **Explain-back.** Before an increment is accepted, the owner explains it in their own
-  words and the engineer challenges it. Passing tests is not proof of security.
+- **Explain-back.** Before an increment is accepted, the owner explains it in their own words
+  and the engineer challenges it. Passing tests is not proof of security. *Waived by the owner for
+  the specification phase (see DESIGN-DECISIONS, Decision authority); the README discloses this.*
 - **No hidden gaps.** A feature that does not work is labelled unfinished in the README,
   never presented as working.
 - **Evidence rule.** Any claim about Aevum, tUSD8 or the hackathon rules carries a source
