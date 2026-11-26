@@ -22,7 +22,7 @@ Raw evidence for the "Verified" table: [docs/evidence/spike-run-1.md](evidence/s
 | tUSD8 EIP-712 domain separator recomputes exactly from (name, version, chainId, token address) | C09a |
 | `permit(owner, spender, value, deadline, v, r, s)` works with that domain; replaying the same signature reverts | C09, C09b |
 | `receiveWithAuthorization` works and consumes the authorization nonce | C10 |
-| `forge verify-contract` against Blockscout `https://explorer-test.qday.info/api/` exited successfully | C11 (confirm in the explorer UI before relying on it) |
+| `forge verify-contract` against Blockscout `https://explorer-test.qday.info/api/` succeeded; the explorer shows the probe `0x6449d2fEc7B7bE78C0663173E2630c8EEd410aa9` as "Contract Source Code Verified (Partial Match)", Solidity 0.8.28, EVM Shanghai, optimizer 200 runs | C11 plus owner screenshot of the explorer Contract tab |
 
 ## Resolved conflicts
 
@@ -47,11 +47,21 @@ official DoraHacks rules win over anything in the kit.
 | No supported account-abstraction bundler or paymaster | FAQ |
 | Kit ships `tools/check-shanghai.mjs` and a fork workflow `anvil --fork-url ... --hardfork shanghai` | Tooling |
 
+## LLM providers (run 1, evidence: [evidence/llm-signup-run-1.md](evidence/llm-signup-run-1.md))
+
+| Fact | Status |
+|---|---|
+| Google AI Studio key accepted from the owner's network in Pakistan: the model list was returned (includes `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-3.1-flash-lite`, `gemma-4-31b-it`) | Verified |
+| OpenRouter public model list reachable (HTTP 200) | Verified |
+| OpenRouter free `google/gemma-4-31b-it:free` generate call returned HTTP 429, rate-limited upstream in a shared pool | Verified; free route is unreliable |
+| A successful Google generate call and the daily request limit of the chosen model | Pending; recorded in the next facts update |
+
 ## Still open
 
 | Item | How it gets settled |
 |---|---|
-| Free LLM signups (Google AI Studio, OpenRouter) from Pakistan | `spike/llm-signup-test.sh` |
+| A successful free-tier generate call from Google AI Studio, and its daily request limit | `spike/llm-signup-test.sh` with `GOOGLE_MODEL` set |
+| Explorer "Full Match" instead of "Partial Match" (hypothesis: `bytecode_hash = "none"` removes the metadata hash the explorer compares) | test at the first real deployment |
 | ERC-8004 registry on Aevum (optional) | later |
 | Other DoraHacks entries in the crowdfunding track | re-check when visible |
 | Who holds the proxy admin key (the account is a plain key, owner unknown) | cannot be settled on-chain; stated as an assumption in ACTORS-AND-TRUST |
