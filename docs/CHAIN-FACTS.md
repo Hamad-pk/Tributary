@@ -1,60 +1,57 @@
 # Chain facts register
 
-Every claim about Aevum, tUSD8 or the hackathon carries evidence or is marked **unverified**.
+Every claim about Aevum, tUSD8 or the hackathon carries evidence or is marked as unverified.
+Raw evidence for the "Verified" table: [docs/evidence/spike-run-1.md](evidence/spike-run-1.md)
+(full commands and outputs; the throwaway key is redacted).
 
-Status legend: **Verified** = command output recorded below. **Reported** = stated in the
-planning roadmap but not yet re-run into this repo. **Unverified** = not tested.
+## Verified by our own spike (run 1, against https://rpc-test.qday.info)
 
-## Reported by the planning roadmap (to be re-run by the spike)
+| Fact | Evidence (check) |
+|---|---|
+| Chain ID is 44005 | C01 |
+| Node is `cdk-erigon/2.0-qday-v2.61.19-validium-...`; block time 1.01 s over 100 blocks; `baseFeePerGas` present (value 7 at the sampled block) | C01 |
+| WebSocket does not return a block number; use HTTP polling | C01b |
+| tUSD8 at `0x456569838f1d43009A91ebA4263147Afd7233483`: name `tUSD8`, version `2`, 6 decimals | C02 |
+| tUSD8 is an upgradeable proxy of the ZeppelinOS slot layout: implementation `0xD6bE708F41b07b2F4A7B48889b8e16626e317597`, admin `0x6032E6e660d5C05846B7F305F8A186fA59C6fb88`; EIP-1967 slots are all zero; the proxy bytecode contains a DELEGATECALL | C03 |
+| The proxy admin has no contract code (`cast code` returned `0x`): it is a plain key-controlled account | follow-up command, owner-run |
+| `eth_getLogs` works when `to - from` is at most 1000 and fails at 1001 or more with "block range too large"; five consecutive 1000-block reads all succeeded (37 logs total) | C04 |
+| Legacy (type 0) and EIP-1559 deployments are both accepted | C06 |
+| PUSH0 executes (contract compiled for shanghai deployed and `ping()` returned 42) | C06 |
+| TSTORE and MCOPY fail at execution with `invalid opcode`; Cancun code can deploy but then reverts | C07 |
+| `transferFrom` of 1000 units delivered exactly 1000 units to the receiver (no fee on transfer) | C08 |
+| tUSD8 EIP-712 domain separator recomputes exactly from (name, version, chainId, token address) | C09a |
+| `permit(owner, spender, value, deadline, v, r, s)` works with that domain; replaying the same signature reverts | C09, C09b |
+| `receiveWithAuthorization` works and consumes the authorization nonce | C10 |
+| `forge verify-contract` against Blockscout `https://explorer-test.qday.info/api/` exited successfully | C11 (confirm in the explorer UI before relying on it) |
 
-| Fact | Status | Evidence |
-|---|---|---|
-| Chain ID 44005, RPC `https://rpctest.qday.info` | Reported | `cast chain-id` (re-run in spike C01) |
-| tUSD8: name `tUSD8`, version `2`, 6 decimals, EIP-712 domain separator present | Reported | `cast call` (spike C02) |
-| `nonces()` and `authorizationState()` exist (permit and EIP-3009 likely) | Reported, permit flow not exercised | spike C02, C09, C10 |
-| `paused()`, `isBlacklisted()`, `owner()` exist: issuer can freeze or block | Reported | spike C02 |
-| Node is cdk-erigon validium, base fee present, no blob or beacon fields | Reported | spike C01 |
-| Block time about 1 second | Reported | spike C01 |
-| WebSocket endpoint does not upgrade, use HTTP polling | Reported | spike C01 |
-| 5,000-block log query returned logs (reported 1,000 cap not reproduced) | Reported | spike C04 |
+## Resolved conflicts
 
-## Reported by the official Aevum starter kit (not yet verified by our spike)
+| Question | Answer |
+|---|---|
+| RPC hostname: roadmap v1 said `rpctest.qday.info` | That host does not resolve. The working host is `https://rpc-test.qday.info` (starter kit and our spike). |
+| Log range: roadmap v1 said a 5,000-block query worked; the starter kit said the limit is 1,000 | The starter kit is right. The earlier "success" was a misread of an error response. |
+| Explorer verification: the starter kit said it was not working yet | Our run reported success (C11). Needs one UI confirmation. |
+
+## Reported by the official starter kit, not tested by us
 
 Source: https://github.com/qday-io/aevum-starter-kit (README, MIT, PQA Labs). The kit says the
 official DoraHacks rules win over anything in the kit.
 
-| Fact | Status | Source |
-|---|---|---|
-| RPC `https://rpc-test.qday.info`, HTTPS only, no WebSocket | Reported | starter-kit README, Network details |
-| Explorer `https://explorer-test.qday.info` | Reported | same |
-| **Hostname conflict:** roadmap v1 wrote `https://rpctest.qday.info` (no hyphen) | Unresolved | run `cast chain-id` against both |
-| Gas token tQDAY (18 decimals), gas price about 1 gwei | Reported | same |
-| EVM version Shanghai; Cancun opcodes (MCOPY, TSTORE/TLOAD) do not exist; Cancun code deploys, then reverts with invalid opcode | Reported | same, "Things that differ" |
-| tUSD8 address `0x456569838f1d43009A91ebA4263147Afd7233483`, 6 decimals, USDC-style, EIP-2612 permit, EIP-3009, EIP-712 domain name `tUSD8` version `2` | Reported | same |
-| Multicall3 `0xcA11bde05977b3631167028862bE2a173976CA11` | Reported | same |
-| `eth_getLogs` fails over more than 1,000 blocks (roadmap v1 saw a 5,000-block query succeed once) | Conflict | spike C04 settles it; chunk at 1,000 regardless |
-| Explorer contract verification is "not working yet"; kit says put addresses and the exact commit in the README instead | Reported | same, "Deploy" |
-| Legacy (type 0) transactions used by the kit's scripts, relayer and the QDay faucet | Reported | same |
-| Faucet: Discord `/faucet <address>` (after reacting in `#verify`) gives 1 tQDAY + 5 tUSD8, once per Discord account and once per address; web faucet at https://faucet.qday.info | Reported | same, "Get test tokens" |
-| Judging counts activity on Aevum testnet only; settling on another chain does not count | Reported | same |
-| Boilerplate and templates are allowed if the license permits; keep copyright and license notices, credit sources in README/NOTICE | Reported | same, "Licenses and credit" |
-| Account abstraction is not required; no supported bundler or paymaster | Reported | same, FAQ |
-| Kit ships `tools/check-shanghai.mjs` (opcode checker) and a fork workflow: `anvil --fork-url ... --hardfork shanghai` | Reported | same |
+| Fact | Source section |
+|---|---|
+| Gas token tQDAY, 18 decimals, gas price about 1 gwei | Network details |
+| Multicall3 at `0xcA11bde05977b3631167028862bE2a173976CA11` | Network details |
+| Faucet: Discord `/faucet <address>` gives 1 tQDAY + 5 tUSD8, once per Discord account and once per address; web faucet https://faucet.qday.info | Get test tokens |
+| Judging counts activity on Aevum testnet only | Rules |
+| Boilerplate is allowed if its license permits; keep notices and credit sources in README/NOTICE | Licenses and credit |
+| No supported account-abstraction bundler or paymaster | FAQ |
+| Kit ships `tools/check-shanghai.mjs` and a fork workflow `anvil --fork-url ... --hardfork shanghai` | Tooling |
 
-## Unverified (to be settled by the spike)
+## Still open
 
-| Fact | Status | Spike check |
-|---|---|---|
-| tUSD8 is an upgradeable proxy or not (EIP-1967 slots returned zero, inconclusive) | Unverified | C03 |
-| `receiveWithAuthorization` works | Unverified | C10 |
-| Shanghai opcode behaviour (PUSH0 ok? Cancun opcodes rejected?) | Unverified | C06, C07 |
-| Explorer verification works | Unverified | C11 |
-| Legacy and EIP-1559 transactions both accepted | Unverified | C06 |
-| `transferFrom` has no fee-on-transfer (balance delta equals amount) | Unverified | C08 |
-| Permit works against the real domain, and a replayed permit reverts | Unverified | C09 |
-| ERC-8004 registry on Aevum | Unverified, optional | later |
-| Free LLM signups (Google AI Studio, OpenRouter) work from Pakistan | Unverified | `llm-signup-test.sh` |
-
-## Spike results
-
-*(filled in from `spike-results/chain-facts-draft.md` once the spike has been run)*
+| Item | How it gets settled |
+|---|---|
+| Free LLM signups (Google AI Studio, OpenRouter) from Pakistan | `spike/llm-signup-test.sh` |
+| ERC-8004 registry on Aevum (optional) | later |
+| Other DoraHacks entries in the crowdfunding track | re-check when visible |
+| Who holds the proxy admin key (the account is a plain key, owner unknown) | cannot be settled on-chain; stated as an assumption in ACTORS-AND-TRUST |
