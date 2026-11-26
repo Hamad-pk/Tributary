@@ -1,0 +1,10 @@
+Tributary
+Copyright (c) 2026 Tributary contributors. Licensed under the MIT License (see LICENSE).
+
+Lineage: Tributary is a new product and a fresh codebase built for the Aevum Builder
+Challenge. No code, contracts or documents are imported from TrustLayer or any earlier
+repository. The development *method* (specification first, requirement IDs, threat-test
+matrix, honest limitations) is borrowed from TrustLayer; the method is not code.
+
+Third-party components are listed here as they are added, with their licenses.
+(none yet)

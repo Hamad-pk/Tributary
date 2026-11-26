@@ -1,0 +1,27 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+keystore/
+.secrets/
+
+# foundry
+out/
+cache/
+broadcast/
+cache_forge/
+
+# node
+node_modules/
+dist/
+.vite/
+
+# spike and local results (keep results only via docs/CHAIN-FACTS.md)
+spike-results/
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/
