@@ -6,7 +6,7 @@ Times use `block.timestamp`. Exact boundaries are listed per transition and each
 | Transition | From to | Caller | Guard | Effect |
 |---|---|---|---|---|
 | T1 `createCampaign` | none to PendingReport | creator | goal and duration in bounds; bond at least 5% and at most 100% of goal; contentHash non-zero; token receipt equals bond | stores baseline tier, `reportDeadline = now + reportWindow` |
-| T2 `submitReport` | PendingReport to Open | anyone | `now <= reportDeadline`; signature by current auditor; campaignId, contentHash, policyVersion match; `now <= expiry`; no earlier report | `tier = max(baseline, report)`, `deadline = now + duration` |
+| T2 `submitReport` | PendingReport to Open | anyone | `now <= reportDeadline`; signature by current auditor; campaignId, contentHash, policyVersion match; `now <= expiry`; tier at most High; `expiry - issuedAt` at most 24 hours; campaign still PendingReport (one report only) | `tier = max(baseline, report)`, `deadline = now + duration` |
 | T3 `openWithoutReport` | PendingReport to Open | anyone | `now > reportDeadline` | `tier = High`, `deadline = now + duration` |
 | T4 `contribute*` | Open to Open | backer (not creator) | `now < deadline`; amount at least minimum; `raised + amount <= goal`; receipt equals amount | adds shares, `raised += amount` |
 | T5 `finalize` | Open to Active | anyone | `raised == goal` (contributions can never push `raised` above `goal`, so this holds at or before the deadline) | `locked = raised`, `liveShares = raised`, `lastProgressAt = now` |

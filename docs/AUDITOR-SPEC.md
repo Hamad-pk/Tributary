@@ -25,6 +25,7 @@ Report(uint256 campaignId,bytes32 contentHash,uint8 tier,uint256 flags,uint256 p
   0 PROMPT_INJECTION, 1 UNREALISTIC_GOAL, 2 VAGUE_DELIVERABLES, 3 NO_EVIDENCE,
   4 URGENCY_PRESSURE, 5 EMPTY_OR_OFF_TOPIC, 6 SUSPECTED_IMPERSONATION, 7 PROHIBITED_CONTENT.
 - `expiry` at most `issuedAt + 24 hours` (P-12).
+- A golden vector produced by an independent implementation is in `docs/vectors/report-v1.json`. The contract tests and the auditor service tests must both reproduce its digest and verify its signature (AUD-3).
 
 ## 4. Pipeline
 1. Read campaign facts from chain; compute the baseline with the mirrored policy (must equal the contract's view).

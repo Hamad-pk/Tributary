@@ -125,6 +125,8 @@ exited, `cum[k]` the cumulative schedule in bps, and `k` the number of tranches 
 | C6 | `reclaimBond(id)` | creator | credits `owed` if bond is not distributed |
 | C7 | `proposeAuditor`, `executeAuditor`, `cancelAuditor` | governor | timelocked, cannot touch funds |
 
+The constructor takes `(token, auditor, params)`; the auditor address must be non-zero.
+
 ## 8. Auditor report (frozen later in AUDITOR-SPEC)
 
 EIP-712 typed data: `campaignId`, `contentHash` (must equal the hash stored at creation), `tier`,
