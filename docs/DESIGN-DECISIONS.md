@@ -91,6 +91,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
   Completed, Failed, or when no backer is left; split among live backers on Abandoned.
 - **Alternatives:** no bond; slashing decided by a governor.
 - **Why:** skin in the game with no human judge.
+- **Bond range:** between 5% and 100% of the goal. A bond above the goal adds no safety and invites overflow edge cases.
 - **Costs:** abandonment is judged only by inactivity. A creator who stays active but delivers
   nothing is only limited by exit rights.
 

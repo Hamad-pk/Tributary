@@ -33,4 +33,5 @@ Rows marked **limitation** are risks we reduce but do not remove; the README sta
 | THR-24 | Demo windows set to zero or too small | constructor floors | SAFE-8 | unit |
 | THR-25 | Baseline gamed with fake history or a bond | deterministic rules; growth limit; thresholds | TIER-1, TIER-6 | unit, fuzz |
 | THR-26 | A role blocks a backer's exit | no function can block `exit` | SAFE-5 | invariant |
-| THR-27 | Schedule configured with a first release above the cap | constructor rejects it | TIER-5, SAFE-3 | unit |
+| THR-27 | Schedule with a first release above the cap | schedules are compile-time constants; a test asserts every schedule | TIER-5, SAFE-3 | unit |
+| THR-28 | Campaign opened with out-of-range parameters or an undersized bond | creation bounds and bond floor with no rounding in the creator's favour | SAFE-9 | unit, fuzz |

@@ -31,7 +31,7 @@ in SPEC section 4. `largestCompletedGoal` is the largest goal among credited cam
 | Medium | 2500, 5000, 7500, 10000 | 25% | 4 days |
 | High | 2000, 4000, 6000, 8000, 10000 | 20% | 7 days |
 
-Every first value is at most 4000 and the constructor rejects any schedule that breaks this (TIER-5).
+Schedules are compile-time constants, so they cannot be misconfigured at deployment. A test asserts that every first value is at most 4000, each schedule ends at 10000 and is strictly increasing (TIER-5).
 
 ## Worked examples (each becomes a unit test)
 
