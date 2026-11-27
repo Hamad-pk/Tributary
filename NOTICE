@@ -7,4 +7,4 @@ repository. The development *method* (specification first, requirement IDs, thre
 matrix, honest limitations) is borrowed from TrustLayer; the method is not code.
 
 Third-party components are listed here as they are added, with their licenses.
-(none yet)
+- forge-std v1.10.0, MIT or Apache-2.0, Foundry contributors. Vendored unmodified in lib/forge-std, used only by tests (see lib/forge-std/VENDORED.md).

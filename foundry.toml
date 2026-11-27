@@ -35,3 +35,6 @@ depth = 128
 [profile.invariant.invariant]
 runs = 1000
 depth = 256
+
+[lint]
+exclude_lints = ["screaming-snake-case-immutable"]
