@@ -10,14 +10,19 @@ never touches funds.
 > should be read as a working feature until it is listed under "Working" below.
 
 ## Working
-Locally tested only, not deployed anywhere: contract increment **C1**, covering campaign creation with a
-creator bond, the deterministic baseline risk tier and the release schedules. 50 Foundry tests including
-fuzz tests, and a mutation check where 12 deliberate bugs were all caught (see [TESTING.md](TESTING.md)).
+Locally tested only, not deployed anywhere:
+- **C1:** campaign creation with a creator bond, the deterministic baseline risk tier, the release schedules.
+- **C2:** the auditor's signed EIP-712 report, which can only raise the tier; the fallback that opens a campaign
+  as High when no report arrives; strict signature checking. The contract's digest matches an independent Python
+  implementation.
+
+84 Foundry tests including fuzz tests, and a mutation check where 29 deliberate bugs were all caught
+(see [TESTING.md](TESTING.md)).
 
 ## Unfinished
-Everything else: auditor reports (C2), contributions and finalisation (C3), exits (C4), tranche release
-(C5), abandonment and bond distribution (C6), auditor rotation (C7), the auditor service, the frontend and
-deployment to Aevum. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Contributions and finalisation (C3), exits (C4), tranche release (C5), abandonment and bond distribution (C6),
+auditor rotation (C7), the auditor service, the frontend and deployment to Aevum. See
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Lineage note
 Tributary is a new product and a fresh codebase. Nothing is imported from TrustLayer or any

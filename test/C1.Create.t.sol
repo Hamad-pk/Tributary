@@ -23,12 +23,12 @@ contract C1Test is Base {
 
     function _expectFloor(Tributary.Params memory p, bytes32 name) internal {
         vm.expectRevert(abi.encodeWithSelector(Tributary.ParameterBelowFloor.selector, name));
-        new Tributary(IERC20Min(address(token)), p);
+        new Tributary(IERC20Min(address(token)), auditor, p);
     }
 
     function _expectRange(Tributary.Params memory p, bytes32 name) internal {
         vm.expectRevert(abi.encodeWithSelector(Tributary.InvalidParameterRange.selector, name));
-        new Tributary(IERC20Min(address(token)), p);
+        new Tributary(IERC20Min(address(token)), auditor, p);
     }
 
     // ------------------------------------------------------------------ TIER-1: baseline policy
@@ -198,7 +198,7 @@ contract C1Test is Base {
 
     // ------------------------------------------------------------------ SAFE-8: constructor floors
     function test_SAFE8_floorsAreAcceptedExactlyAtTheFloor() public {
-        Tributary x = new Tributary(IERC20Min(address(token)), floorParams());
+        Tributary x = new Tributary(IERC20Min(address(token)), auditor, floorParams());
         assertEq(x.reportWindow(), 30);
         assertEq(x.minDuration(), 60);
         assertEq(x.idleLimit(), 120);
@@ -297,7 +297,7 @@ contract C1Test is Base {
 
     function test_SAFE8_tokenWithoutCodeIsRejected() public {
         vm.expectRevert(Tributary.TokenHasNoCode.selector);
-        new Tributary(IERC20Min(address(0xdead)), productionParams());
+        new Tributary(IERC20Min(address(0xdead)), auditor, productionParams());
     }
 
     function test_SAFE8_challengeWindowViewMatchesParameters() public view {
@@ -467,7 +467,7 @@ contract C1Test is Base {
 
     function test_ACC6_tokenReturningNothingButMovingTheAmountWorks() public {
         NoReturnToken nr = new NoReturnToken();
-        Tributary x = new Tributary(IERC20Min(address(nr)), productionParams());
+        Tributary x = new Tributary(IERC20Min(address(nr)), auditor, productionParams());
         nr.mint(creator, 100 * ONE);
         vm.startPrank(creator);
         nr.approve(address(x), type(uint256).max);
@@ -487,7 +487,7 @@ contract C1Test is Base {
     // ------------------------------------------------------------------ THR-10: reentrancy
     function test_THR10_createCampaignReentrancyIsBlocked() public {
         ReentrantToken rt = new ReentrantToken();
-        Tributary x = new Tributary(IERC20Min(address(rt)), productionParams());
+        Tributary x = new Tributary(IERC20Min(address(rt)), auditor, productionParams());
         rt.mint(creator, 100 * ONE);
         rt.arm(x);
         vm.startPrank(creator);

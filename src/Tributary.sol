@@ -9,8 +9,8 @@ interface IERC20Min {
 
 /// @title Tributary
 /// @notice Crowdfunding in tUSD8 with risk-tiered, exit-protected release.
-/// @dev Increment C1: parameters, baseline tier policy, createCampaign with a creator bond.
-///      See docs/SPEC.md, docs/TIER-POLICY.md and docs/function-cards/C1.md.
+/// @dev Increments so far: C1 (parameters, baseline tier, createCampaign with bond) and C2 (auditor report,
+///      fallback opening). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
 ///      Shanghai-only: no transient storage, no MCOPY. No proxy, no pause, no owner over funds.
 contract Tributary {
     /*//////////////////////////////////////////////////////////////
@@ -49,16 +49,33 @@ contract Tributary {
         uint32 historyMinBackers;
     }
 
+    /// @dev EIP-712 typed data signed by the auditor. See docs/AUDITOR-SPEC.md section 3 (frozen).
+    struct Report {
+        uint256 campaignId;
+        bytes32 contentHash;
+        uint8 tier;
+        uint256 flags;
+        uint256 policyVersion;
+        uint64 issuedAt;
+        uint64 expiry;
+    }
+
     struct Campaign {
         address creator;
         State state;
         Tier baselineTier;
+        /// Final tier. Before the campaign is Open this equals the baseline, the lowest the final tier can be.
+        Tier tier;
+        bool reportAccepted;
         uint64 createdAt;
         uint64 reportDeadline;
         uint64 duration;
+        uint64 openedAt;
+        uint64 deadline; // funding deadline, set when the campaign opens
         uint256 goal;
         uint256 bond;
         bytes32 contentHash;
+        uint256 flags; // informational risk flags from the accepted report
     }
 
     struct History {
@@ -77,6 +94,20 @@ contract Tributary {
     uint256 internal constant BOND_IMPROVE_BPS = 2000; // 20% of goal improves the baseline one tier
     uint256 internal constant GROWTH_LIMIT_FACTOR = 3; // goal above 3x largest completed worsens one tier
     uint256 internal constant FIRST_RELEASE_CAP_BPS = 4000; // 40% cap on the first release (TIER-5)
+
+    uint64 internal constant MAX_REPORT_VALIDITY = 1 days; // P-12
+
+    bytes32 private constant EIP712_DOMAIN_TYPEHASH = keccak256(
+        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
+    );
+    bytes32 private constant NAME_HASH = keccak256("Tributary");
+    bytes32 private constant VERSION_HASH = keccak256("1");
+    bytes32 private constant REPORT_TYPEHASH = keccak256(
+        "Report(uint256 campaignId,bytes32 contentHash,uint8 tier,uint256 flags,uint256 policyVersion,uint64 issuedAt,uint64 expiry)"
+    );
+    // secp256k1 curve order / 2: signatures with a larger s are malleable and rejected.
+    uint256 private constant HALF_ORDER =
+        0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
     // Floors that no deployment can go below (SAFE-8, decision D-6).
     uint64 internal constant FLOOR_WINDOW = 30;
@@ -106,6 +137,12 @@ contract Tributary {
     uint256 public immutable historyMinRaised;
     uint32 public immutable historyMinBackers;
 
+    /// The only key whose reports are accepted (rotation is increment C7).
+    address public auditor;
+
+    uint256 private immutable _cachedChainId;
+    bytes32 private immutable _cachedDomainSeparator;
+
     uint256 public campaignCount;
     mapping(uint256 id => Campaign) internal _campaigns;
     mapping(address creator => History) internal _history;
@@ -127,7 +164,31 @@ contract Tributary {
         uint64 reportDeadline
     );
 
+    event CampaignOpened(
+        uint256 indexed id,
+        Tier tier,
+        Tier baselineTier,
+        bool reportAccepted,
+        uint8 reportTier,
+        uint256 flags,
+        uint64 fundingDeadline
+    );
+
     error Reentrancy();
+    error ZeroAuditor();
+    error UnknownCampaign();
+    error WrongState();
+    error ReportWindowClosed();
+    error ReportWindowOpen();
+    error ReportCampaignMismatch();
+    error ReportContentMismatch();
+    error ReportPolicyMismatch();
+    error InvalidTier();
+    error InvalidReportTimes();
+    error ReportValidityTooLong();
+    error ReportExpired();
+    error BadSignature();
+    error InvalidSigner();
     error TokenHasNoCode();
     error ParameterBelowFloor(bytes32 name);
     error InvalidParameterRange(bytes32 name);
@@ -143,8 +204,9 @@ contract Tributary {
                               CONSTRUCTOR
     //////////////////////////////////////////////////////////////*/
 
-    constructor(IERC20Min token_, Params memory p) {
+    constructor(IERC20Min token_, address auditor_, Params memory p) {
         if (address(token_).code.length == 0) revert TokenHasNoCode();
+        if (auditor_ == address(0)) revert ZeroAuditor();
 
         // Floors first (SAFE-8): no window or threshold can be set below them.
         if (p.reportWindow < FLOOR_WINDOW) revert ParameterBelowFloor("reportWindow");
@@ -176,6 +238,9 @@ contract Tributary {
         }
 
         token = token_;
+        auditor = auditor_;
+        _cachedChainId = block.chainid;
+        _cachedDomainSeparator = _buildDomainSeparator();
         reportWindow = p.reportWindow;
         minDuration = p.minDuration;
         maxDuration = p.maxDuration;
@@ -225,17 +290,67 @@ contract Tributary {
             creator: msg.sender,
             state: State.PendingReport,
             baselineTier: base,
+            tier: base,
+            reportAccepted: false,
             createdAt: uint64(block.timestamp),
             reportDeadline: deadline,
             duration: duration,
+            openedAt: 0,
+            deadline: 0,
             goal: goal,
             bond: bond,
-            contentHash: contentHash
+            contentHash: contentHash,
+            flags: 0
         });
 
         _pull(msg.sender, bond);
 
         emit CampaignCreated(id, msg.sender, goal, duration, bond, contentHash, base, deadline);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                         C2: REPORT AND OPENING
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Open a campaign with the auditor's signed report. Anyone may submit it (creator, relayer).
+    /// @dev Final tier is max(baseline, report): a report can raise risk, never lower it (TIER-2). The
+    ///      report must match this campaign, its content hash and the policy version, must be unexpired,
+    ///      and must be signed by the current auditor (AUTH-1). One report per campaign, only while PendingReport.
+    function submitReport(uint256 id, Report calldata report, bytes calldata signature) external {
+        Campaign storage c = _pending(id);
+        if (block.timestamp > c.reportDeadline) revert ReportWindowClosed();
+        if (report.campaignId != id) revert ReportCampaignMismatch();
+        if (report.contentHash != c.contentHash) revert ReportContentMismatch();
+        if (report.policyVersion != POLICY_VERSION) revert ReportPolicyMismatch();
+        if (report.tier > uint8(Tier.High)) revert InvalidTier();
+        if (report.expiry < report.issuedAt) revert InvalidReportTimes();
+        if (report.expiry - report.issuedAt > MAX_REPORT_VALIDITY) revert ReportValidityTooLong();
+        if (block.timestamp > report.expiry) revert ReportExpired();
+
+        if (_recover(reportDigest(report), signature) != auditor) revert InvalidSigner();
+
+        Tier reportTier = Tier(report.tier);
+        Tier finalTier = reportTier > c.baselineTier ? reportTier : c.baselineTier;
+        c.reportAccepted = true;
+        c.flags = report.flags;
+        _open(id, c, finalTier, report.tier);
+    }
+
+    /// @notice Fallback when no report arrived in time: opens the campaign as High (TIER-3).
+    /// @dev Only after the report window has fully elapsed, so exactly one of this and submitReport can run at any instant.
+    function openWithoutReport(uint256 id) external {
+        Campaign storage c = _pending(id);
+        if (block.timestamp <= c.reportDeadline) revert ReportWindowOpen();
+        _open(id, c, Tier.High, 0);
+    }
+
+    /// @notice The EIP-712 digest the auditor must sign for a report (see docs/vectors/report-v1.json).
+    function reportDigest(Report calldata report) public view returns (bytes32) {
+        return _digest(domainSeparator(), report);
+    }
+
+    function domainSeparator() public view returns (bytes32) {
+        return block.chainid == _cachedChainId ? _cachedDomainSeparator : _buildDomainSeparator();
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -314,6 +429,57 @@ contract Tributary {
 
     function _worsen(Tier t) private pure returns (Tier) {
         return t == Tier.Low ? Tier.Medium : Tier.High;
+    }
+
+    function _pending(uint256 id) private view returns (Campaign storage c) {
+        c = _campaigns[id];
+        if (c.state == State.None) revert UnknownCampaign();
+        if (c.state != State.PendingReport) revert WrongState();
+    }
+
+    function _open(uint256 id, Campaign storage c, Tier finalTier, uint8 reportTier) private {
+        c.tier = finalTier;
+        c.state = State.Open;
+        c.openedAt = uint64(block.timestamp);
+        c.deadline = uint64(block.timestamp) + c.duration;
+        emit CampaignOpened(
+            id, finalTier, c.baselineTier, c.reportAccepted, reportTier, c.flags, c.deadline
+        );
+    }
+
+    function _buildDomainSeparator() private view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                EIP712_DOMAIN_TYPEHASH, NAME_HASH, VERSION_HASH, block.chainid, address(this)
+            )
+        );
+    }
+
+    function _digest(bytes32 domainSep, Report memory r) internal pure returns (bytes32) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                REPORT_TYPEHASH,
+                r.campaignId,
+                r.contentHash,
+                r.tier,
+                r.flags,
+                r.policyVersion,
+                r.issuedAt,
+                r.expiry
+            )
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domainSep, structHash));
+    }
+
+    /// @dev Strict recovery: 65 bytes, v of 27 or 28, low s, and never the zero address.
+    function _recover(bytes32 digest, bytes calldata sig) private pure returns (address signer) {
+        if (sig.length != 65) revert BadSignature();
+        bytes32 r = bytes32(sig[0:32]);
+        bytes32 s = bytes32(sig[32:64]);
+        uint8 v = uint8(sig[64]);
+        if (uint256(s) > HALF_ORDER || (v != 27 && v != 28)) revert BadSignature();
+        signer = ecrecover(digest, v, r, s);
+        if (signer == address(0)) revert BadSignature();
     }
 
     /// @dev Pull tokens in and require the exact amount to arrive (ACC-6). Handles tokens that return
