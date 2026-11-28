@@ -35,3 +35,4 @@ Rows marked **limitation** are risks we reduce but do not remove; the README sta
 | THR-26 | A role blocks a backer's exit | no function can block `exit` | SAFE-5 | invariant |
 | THR-27 | Schedule with a first release above the cap | schedules are compile-time constants; a test asserts every schedule | TIER-5, SAFE-3 | unit |
 | THR-28 | Campaign opened with out-of-range parameters or an undersized bond | creation bounds and bond floor with no rounding in the creator's favour | SAFE-9 | unit, fuzz |
+| THR-29 | Contribution accepted outside the funding window, below the minimum, above the goal, or from the creator | one shared check for both contribution paths | SAFE-10, SAFE-6, AUTH-5 | unit, invariant |

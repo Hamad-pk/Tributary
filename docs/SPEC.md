@@ -175,6 +175,7 @@ accepted but ignored by the max rule.
 | AUTH-6 | `withdraw` only ever pays the caller's own `owed` |
 | AUTH-7 | A contribution authorization is bound to its campaign and can only be used through the payee path |
 | SAFE-9 | `createCampaign` enforces goal bounds, duration bounds, a non-zero content hash, and a bond of at least 5% and at most 100% of the goal, with no rounding in the creator's favour |
+| SAFE-10 | Contributions are accepted only while a campaign is Open and before its deadline, for at least the minimum amount, and never so that the total raised exceeds the goal |
 
 ## 11. Owner decisions
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mutation check: apply one deliberate bug at a time to src/Tributary.sol and require the tests to fail.
 Always restores the original file. Needs forge on PATH. Exit code 1 if any mutation is missed."""
+import os
 import pathlib
 import subprocess
 import sys
@@ -12,7 +13,7 @@ SRC = ROOT / "src" / "Tributary.sol"
 MUTATIONS = [
     ("C1 reentrancy lock removed", "if (_locked != 1) revert Reentrancy();", ""),
     ("C1 bond floor uses <= instead of <", "if (bond * BPS < goal * MIN_BOND_BPS)", "if (bond * BPS <= goal * MIN_BOND_BPS)"),
-    ("C1 balance-delta check removed", "if (balanceAfter < balanceBefore || balanceAfter - balanceBefore != amount) {", "if (false) {"),
+    ("C1 balance-delta check removed", "bool exact = balanceAfter >= balanceBefore && balanceAfter - balanceBefore == amount;", "bool exact = true;"),
     ("C1 growth limit >= instead of >", "goal > GROWTH_LIMIT_FACTOR * largest", "goal >= GROWTH_LIMIT_FACTOR * largest"),
     ("C1 abandoned threshold off by one", "if (abandoned >= 1) return Tier.High;", "if (abandoned > 1) return Tier.High;"),
     ("C1 two completed needs three", "if (completed >= 2) t = Tier.Low;", "if (completed > 2) t = Tier.Low;"),
@@ -20,7 +21,7 @@ MUTATIONS = [
     ("C1 bond improvement threshold 20.01%", "BOND_IMPROVE_BPS = 2000;", "BOND_IMPROVE_BPS = 2001;"),
     ("C1 low first release above the 40% cap", "s[0] = 4000;", "s[0] = 4100;"),
     ("C1 report deadline ignores the window", "uint64 deadline = uint64(block.timestamp) + reportWindow;", "uint64 deadline = uint64(block.timestamp);"),
-    ("C1 false return accepted", "if (!ok || (ret.length != 0 && (ret.length != 32 || !abi.decode(ret, (bool))))) {", "if (!ok) {"),
+    ("C1 false return accepted", "if (!ok || badReturn) revert TokenTransferFailed();", "if (!ok) revert TokenTransferFailed();"),
     ("C1 bond may exceed goal", "if (bond > goal) revert BondAboveGoal();", ""),
     # ---- C2
     ("C2 report may lower the tier", "Tier finalTier = reportTier > c.baselineTier ? reportTier : c.baselineTier;", "Tier finalTier = reportTier;"),
@@ -40,11 +41,36 @@ MUTATIONS = [
     ("C2 validity cap removed", "if (report.expiry - report.issuedAt > MAX_REPORT_VALIDITY) revert ReportValidityTooLong();", ""),
     ("C2 zero auditor accepted", "if (auditor_ == address(0)) revert ZeroAuditor();", ""),
     ("C2 tier range check removed", "if (report.tier > uint8(Tier.High)) revert InvalidTier();", ""),
+    # ---- C3
+    ("C3 contribution deadline boundary off by one", "if (block.timestamp >= c.deadline) revert FundingClosed();", "if (block.timestamp > c.deadline) revert FundingClosed();"),
+    ("C3 creator may contribute", "if (backer == c.creator) revert CreatorCannotContribute();", ""),
+    ("C3 minimum contribution removed", "if (amount < minContribution) revert AmountBelowMinimum();", ""),
+    ("C3 goal cap removed", "if (c.raised + amount > c.goal) revert GoalExceeded();", ""),
+    ("C3 authorization nonce not bound to the campaign", "bytes32 nonce = keccak256(abi.encode(id, a.salt));", "bytes32 nonce = keccak256(abi.encode(uint256(1), a.salt));"),
+    ("C3 authorization transfer failure ignored", "if (!ok) revert TokenTransferFailed();", ""),
+    ("C3 finalize ignores a met goal", "if (c.raised == c.goal) {", "if (false) {"),
+    ("C3 finalize boundary off by one", "} else if (block.timestamp >= c.deadline) {", "} else if (block.timestamp > c.deadline) {"),
+    ("C3 finalize forgets the shares", "c.liveShares = c.raised;", "c.liveShares = 0;"),
+    ("C3 ledger not zeroed before the token call", "owed[msg.sender] = 0;", ""),
+    ("C3 totalOwed not reduced on withdraw", "totalOwed -= amount;", ""),
+    ("C3 withdraw pays someone else's balance", "uint256 amount = owed[msg.sender];", "uint256 amount = owed[to];"),
+    ("C3 totalOwed not raised on credit", "totalOwed += amount;", ""),
+    ("C3 every contribution counts as a new backer", "if (contributions[id][backer] == 0) c.backerCount += 1;", "c.backerCount += 1;"),
+    ("C3 repeat contributions overwrite", "contributions[id][backer] += amount;", "contributions[id][backer] = amount;"),
+    ("C3 locked not increased by contributions", "c.locked += amount;", ""),
+    ("C3 outgoing transfer not checked", "bool exact = balanceBefore >= balanceAfter && balanceBefore - balanceAfter == amount;", "bool exact = true;"),
+    ("C3 finalize not locked against reentrancy", "function finalize(uint256 id) external nonReentrant {", "function finalize(uint256 id) external {"),
+    ("C3 withdraw not locked against reentrancy", "function withdraw(address to) external nonReentrant {", "function withdraw(address to) external {"),
+    ("C3 withdraw to the zero address allowed", "if (to == address(0)) revert ZeroAddress();", ""),
+    ("C3 contribute not locked against reentrancy", "function contribute(uint256 id, uint256 amount) external nonReentrant {", "function contribute(uint256 id, uint256 amount) external {"),
 ]
 
 
+ENV = dict(os.environ, FOUNDRY_INVARIANT_RUNS="32", FOUNDRY_INVARIANT_DEPTH="64")
+
+
 def tests_pass():
-    r = subprocess.run(["forge", "test"], cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run(["forge", "test", "--fail-fast"], cwd=ROOT, capture_output=True, text=True, env=ENV)
     out = r.stdout + r.stderr
     if "Compiler run failed" in out:
         return None
@@ -53,12 +79,15 @@ def tests_pass():
 
 original = SRC.read_text()
 missed = []
+selected = MUTATIONS
 try:
     base = tests_pass()
     if base is not True:
         print("Baseline tests do not pass; fix that before a mutation check.")
         sys.exit(2)
-    for name, old, new in MUTATIONS:
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
+    selected = [m for m in MUTATIONS if m[0].startswith(only)]
+    for name, old, new in selected:
         if old not in original:
             print(f"ANCHOR MISSING  {name}: update scripts/mutation_check.py")
             missed.append(name)
@@ -76,5 +105,5 @@ try:
 finally:
     SRC.write_text(original)
 
-print(f"\n{len(MUTATIONS) - len(missed)} of {len(MUTATIONS)} mutations caught")
+print(f"\n{len(selected) - len(missed)} of {len(selected)} mutations caught")
 sys.exit(1 if missed else 0)

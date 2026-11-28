@@ -7,7 +7,7 @@ A story is accepted only when every listed ID has passing tests (traceability sc
 | ID | Story | Acceptance (requirement IDs) | Notes |
 |---|---|---|---|
 | US-1 | As a backer I can see a campaign's final tier, risk flags, release schedule, bond and progress before I contribute. | TIER-2, TIER-3, AUD-3 | Risk card in the UI; reads on-chain tier and the signed report. |
-| US-2 | As a backer I can contribute in one transaction (authorization) or with approve plus contribute, and I cannot contribute to a campaign I created. | ACC-6, AUTH-5, AUTH-7, SAFE-6 | Minimum amount and deadline boundary enforced. |
+| US-2 | As a backer I can contribute in one transaction (authorization) or with approve plus contribute, and I cannot contribute to a campaign I created. | ACC-6, AUTH-5, AUTH-7, SAFE-6, SAFE-10 | Minimum amount and deadline boundary enforced. |
 | US-3 | As a backer I can exit at any time after funding closes and receive my exact pro-rata share of what is still locked, once. | ACC-2, ACC-4, SAFE-3, SAFE-5 | Same code path refunds a failed campaign in full. |
 | US-4 | As a backer I can withdraw my payout even if another address (including the creator) is blocked by the token issuer. | AUTH-3, AUTH-6, ACC-7 | Pull ledger and `withdraw(to)`. |
 | US-5 | As a backer I can check that the report I am shown matches the campaign text I am reading. | TIER-4, AUD-3 | Report viewer recomputes the content hash. |

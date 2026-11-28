@@ -18,3 +18,11 @@ Handler actions: `create`, `submitReport`, `openWithoutReport`, `contribute`, `c
 | Lifecycle | SAFE-1, SAFE-7, SAFE-6 | States only move along the lifecycle; one report per campaign | every action, warp |
 | Authorization | AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-6 | Only the right caller succeeds; no role can move tokens except through its own owed balance | every action with random callers |
 | Exit liveness | SAFE-5 | Any backer with shares in Failed, Active or Abandoned can exit | every action, invalidCall |
+
+## Implementation status
+Implemented with C3 (`test/C3.Invariants.t.sol`, handler in `test/handlers/FundingHandler.sol`): Solvency, ledger sum,
+token conservation (every token in the contract is explained; donations never count), contribution rules (raised never
+above the goal, contributions add up, backer count), creators never fund their own campaigns, lifecycle legality and
+consistent final state. The handler also guards against vacuity: an action that was selected but never succeeded fails
+the run, and a separate test proves every action can run from a cold start. Share conservation per exit, release
+bound, bond exclusivity and exit liveness arrive with C4 to C6.

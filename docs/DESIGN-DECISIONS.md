@@ -66,6 +66,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
   both flows work on the real tUSD8 and that a replayed permit reverts, so permit would still
   need a try/catch plus allowance check.
 - **Costs:** depends on tUSD8 keeping this function after any upgrade; the fallback covers that.
+- **Implemented in C3:** `contributeWithAuthorization(id, amount, auth)`. The contribution is credited to the signer (`auth.from`) whoever relays it, and the nonce must equal `keccak256(abi.encode(id, salt))`.
 - **Evidence:** CHAIN-FACTS C09, C09b, C10. The spike only exercised the success case for
   EIP-3009; a C3 test must prove a wrong caller and a wrong campaign both fail.
 
