@@ -5,12 +5,28 @@ pragma solidity 0.8.28;
 interface IERC20Min {
     function balanceOf(address account) external view returns (uint256);
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
+    function transfer(address to, uint256 amount) external returns (bool);
+}
+
+/// @dev EIP-3009. Only the payee (`to`) may submit a receive authorization, so it cannot be front-run.
+interface IERC3009 {
+    function receiveWithAuthorization(
+        address from,
+        address to,
+        uint256 value,
+        uint256 validAfter,
+        uint256 validBefore,
+        bytes32 nonce,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external;
 }
 
 /// @title Tributary
 /// @notice Crowdfunding in tUSD8 with risk-tiered, exit-protected release.
-/// @dev Increments so far: C1 (parameters, baseline tier, createCampaign with bond) and C2 (auditor report,
-///      fallback opening). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
+/// @dev Increments so far: C1 (parameters, baseline tier, createCampaign with bond), C2 (auditor report,
+///      fallback opening) and C3 (contributions, finalize, owed ledger, withdraw). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
 ///      Shanghai-only: no transient storage, no MCOPY. No proxy, no pause, no owner over funds.
 contract Tributary {
     /*//////////////////////////////////////////////////////////////
@@ -60,6 +76,18 @@ contract Tributary {
         uint64 expiry;
     }
 
+    /// @dev A backer's signed EIP-3009 authorization. The token nonce is derived as
+    ///      keccak256(abi.encode(campaignId, salt)), which binds the signature to one campaign (D-5).
+    struct Authorization {
+        address from;
+        uint256 validAfter;
+        uint256 validBefore;
+        bytes32 salt;
+        uint8 v;
+        bytes32 r;
+        bytes32 s;
+    }
+
     struct Campaign {
         address creator;
         State state;
@@ -76,6 +104,11 @@ contract Tributary {
         uint256 bond;
         bytes32 contentHash;
         uint256 flags; // informational risk flags from the accepted report
+        uint256 raised; // total contributed
+        uint256 locked; // tokens currently held for backers of this campaign
+        uint256 liveShares; // contributions of backers who have not exited (set at finalize)
+        uint32 backerCount; // distinct contributors
+        uint64 lastProgressAt; // finalize time; later increments move it
     }
 
     struct History {
@@ -146,6 +179,10 @@ contract Tributary {
     uint256 public campaignCount;
     mapping(uint256 id => Campaign) internal _campaigns;
     mapping(address creator => History) internal _history;
+    mapping(uint256 id => mapping(address backer => uint256)) public contributions;
+    /// Payouts credited to an account and not yet withdrawn (pull ledger, D-2).
+    mapping(address account => uint256) public owed;
+    uint256 public totalOwed;
 
     uint256 private _locked = 1;
 
@@ -174,7 +211,18 @@ contract Tributary {
         uint64 fundingDeadline
     );
 
+    event Contributed(uint256 indexed id, address indexed backer, uint256 amount, uint256 raised);
+    event CampaignFinalized(uint256 indexed id, State state, uint256 raised);
+    event Withdrawn(address indexed account, address indexed to, uint256 amount);
+
     error Reentrancy();
+    error FundingClosed();
+    error FundingStillOpen();
+    error CreatorCannotContribute();
+    error AmountBelowMinimum();
+    error GoalExceeded();
+    error ZeroAddress();
+    error NothingOwed();
     error ZeroAuditor();
     error UnknownCampaign();
     error WrongState();
@@ -300,7 +348,12 @@ contract Tributary {
             goal: goal,
             bond: bond,
             contentHash: contentHash,
-            flags: 0
+            flags: 0,
+            raised: 0,
+            locked: 0,
+            liveShares: 0,
+            backerCount: 0,
+            lastProgressAt: 0
         });
 
         _pull(msg.sender, bond);
@@ -316,7 +369,10 @@ contract Tributary {
     /// @dev Final tier is max(baseline, report): a report can raise risk, never lower it (TIER-2). The
     ///      report must match this campaign, its content hash and the policy version, must be unexpired,
     ///      and must be signed by the current auditor (AUTH-1). One report per campaign, only while PendingReport.
-    function submitReport(uint256 id, Report calldata report, bytes calldata signature) external {
+    function submitReport(uint256 id, Report calldata report, bytes calldata signature)
+        external
+        nonReentrant
+    {
         Campaign storage c = _pending(id);
         if (block.timestamp > c.reportDeadline) revert ReportWindowClosed();
         if (report.campaignId != id) revert ReportCampaignMismatch();
@@ -338,7 +394,7 @@ contract Tributary {
 
     /// @notice Fallback when no report arrived in time: opens the campaign as High (TIER-3).
     /// @dev Only after the report window has fully elapsed, so exactly one of this and submitReport can run at any instant.
-    function openWithoutReport(uint256 id) external {
+    function openWithoutReport(uint256 id) external nonReentrant {
         Campaign storage c = _pending(id);
         if (block.timestamp <= c.reportDeadline) revert ReportWindowOpen();
         _open(id, c, Tier.High, 0);
@@ -351,6 +407,59 @@ contract Tributary {
 
     function domainSeparator() public view returns (bytes32) {
         return block.chainid == _cachedChainId ? _cachedDomainSeparator : _buildDomainSeparator();
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                       C3: FUNDING, FINALIZE, LEDGER
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Contribute tokens to an Open campaign (approve first). The creator cannot contribute.
+    function contribute(uint256 id, uint256 amount) external nonReentrant {
+        Campaign storage c = _contributable(id, msg.sender, amount);
+        _record(id, c, msg.sender, amount);
+        _pull(msg.sender, amount);
+    }
+
+    /// @notice One-transaction contribution with the backer's EIP-3009 signature. Anyone may relay it.
+    /// @dev The token nonce must equal keccak256(abi.encode(id, salt)), so the signature cannot be moved to
+    ///      another campaign. The token itself only lets this contract (the payee) submit it.
+    function contributeWithAuthorization(uint256 id, uint256 amount, Authorization calldata a)
+        external
+        nonReentrant
+    {
+        Campaign storage c = _contributable(id, a.from, amount);
+        _record(id, c, a.from, amount);
+        _receiveWithAuthorization(id, amount, a);
+    }
+
+    /// @notice Close funding: Active if the goal is met, Failed if the deadline passed short of it.
+    function finalize(uint256 id) external nonReentrant {
+        Campaign storage c = _campaigns[id];
+        if (c.state == State.None) revert UnknownCampaign();
+        if (c.state != State.Open) revert WrongState();
+        if (c.raised == c.goal) {
+            c.state = State.Active;
+        } else if (block.timestamp >= c.deadline) {
+            c.state = State.Failed;
+        } else {
+            revert FundingStillOpen();
+        }
+        c.liveShares = c.raised;
+        c.lastProgressAt = uint64(block.timestamp);
+        emit CampaignFinalized(id, c.state, c.raised);
+    }
+
+    /// @notice Pay out everything credited to the caller, to any address the caller chooses.
+    /// @dev The balance is zeroed before the token is called (ACC-7). If the token refuses this
+    ///      destination, only this call fails; choose another `to` and retry (AUTH-3).
+    function withdraw(address to) external nonReentrant {
+        if (to == address(0)) revert ZeroAddress();
+        uint256 amount = owed[msg.sender];
+        if (amount == 0) revert NothingOwed();
+        owed[msg.sender] = 0;
+        totalOwed -= amount;
+        _push(to, amount);
+        emit Withdrawn(msg.sender, to, amount);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -482,18 +591,92 @@ contract Tributary {
         if (signer == address(0)) revert BadSignature();
     }
 
-    /// @dev Pull tokens in and require the exact amount to arrive (ACC-6). Handles tokens that return
-    ///      nothing, and reverts for tokens that return false or move a different amount.
+    /// @dev Credit a payout to the pull ledger. Only later increments (exit, claim, bond) call this.
+    function _credit(address to, uint256 amount) internal {
+        owed[to] += amount;
+        totalOwed += amount;
+    }
+
+    /// @dev Checks shared by both contribution paths. Boundaries are exact (SAFE-6).
+    function _contributable(uint256 id, address backer, uint256 amount)
+        private
+        view
+        returns (Campaign storage c)
+    {
+        c = _campaigns[id];
+        if (c.state == State.None) revert UnknownCampaign();
+        if (c.state != State.Open) revert WrongState();
+        if (block.timestamp >= c.deadline) revert FundingClosed();
+        if (backer == address(0)) revert ZeroAddress();
+        if (backer == c.creator) revert CreatorCannotContribute();
+        if (amount < minContribution) revert AmountBelowMinimum();
+        if (c.raised + amount > c.goal) revert GoalExceeded();
+    }
+
+    function _record(uint256 id, Campaign storage c, address backer, uint256 amount) private {
+        if (contributions[id][backer] == 0) c.backerCount += 1;
+        contributions[id][backer] += amount;
+        c.raised += amount;
+        c.locked += amount;
+        emit Contributed(id, backer, amount, c.raised);
+    }
+
+    function _balance() private view returns (uint256) {
+        return token.balanceOf(address(this));
+    }
+
+    /// @dev Pull tokens in; the exact amount must arrive (ACC-6).
     function _pull(address from, uint256 amount) internal {
-        uint256 balanceBefore = token.balanceOf(address(this));
-        (bool ok, bytes memory ret) = address(token)
-            .call(abi.encodeCall(IERC20Min.transferFrom, (from, address(this), amount)));
-        if (!ok || (ret.length != 0 && (ret.length != 32 || !abi.decode(ret, (bool))))) {
-            revert TokenTransferFailed();
-        }
-        uint256 balanceAfter = token.balanceOf(address(this));
-        if (balanceAfter < balanceBefore || balanceAfter - balanceBefore != amount) {
-            revert UnexpectedTransferAmount();
-        }
+        uint256 balanceBefore = _balance();
+        _callToken(abi.encodeCall(IERC20Min.transferFrom, (from, address(this), amount)));
+        _requireReceived(balanceBefore, amount);
+    }
+
+    function _receiveWithAuthorization(uint256 id, uint256 amount, Authorization calldata a)
+        private
+    {
+        uint256 balanceBefore = _balance();
+        bytes32 nonce = keccak256(abi.encode(id, a.salt));
+        (bool ok,) = address(token)
+            .call(
+                abi.encodeCall(
+                    IERC3009.receiveWithAuthorization,
+                    (
+                        a.from,
+                        address(this),
+                        amount,
+                        a.validAfter,
+                        a.validBefore,
+                        nonce,
+                        a.v,
+                        a.r,
+                        a.s
+                    )
+                )
+            );
+        if (!ok) revert TokenTransferFailed();
+        _requireReceived(balanceBefore, amount);
+    }
+
+    /// @dev Push tokens out; the contract's balance must fall by exactly the amount.
+    function _push(address to, uint256 amount) private {
+        uint256 balanceBefore = _balance();
+        _callToken(abi.encodeCall(IERC20Min.transfer, (to, amount)));
+        uint256 balanceAfter = _balance();
+        bool exact = balanceBefore >= balanceAfter && balanceBefore - balanceAfter == amount;
+        if (!exact) revert UnexpectedTransferAmount();
+    }
+
+    function _requireReceived(uint256 balanceBefore, uint256 amount) private view {
+        uint256 balanceAfter = _balance();
+        bool exact = balanceAfter >= balanceBefore && balanceAfter - balanceBefore == amount;
+        if (!exact) revert UnexpectedTransferAmount();
+    }
+
+    /// @dev Low-level call so tokens that return nothing still work; false or a malformed return reverts.
+    function _callToken(bytes memory data) private {
+        (bool ok, bytes memory ret) = address(token).call(data);
+        bool badReturn = ret.length != 0 && (ret.length != 32 || !abi.decode(ret, (bool)));
+        if (!ok || badReturn) revert TokenTransferFailed();
     }
 }

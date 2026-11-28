@@ -15,14 +15,16 @@ Locally tested only, not deployed anywhere:
 - **C2:** the auditor's signed EIP-712 report, which can only raise the tier; the fallback that opens a campaign
   as High when no report arrives; strict signature checking. The contract's digest matches an independent Python
   implementation.
+- **C3:** contributions (approve and a one-transaction EIP-3009 path bound to the campaign), finalization, the pull
+  ledger of owed balances and `withdraw(to)`, with a reentrancy lock on every state-changing function.
 
-84 Foundry tests including fuzz tests, and a mutation check where 29 deliberate bugs were all caught
-(see [TESTING.md](TESTING.md)).
+131 Foundry tests including fuzz tests and random-sequence invariant tests, and a mutation check where 50
+deliberate bugs were all caught (see [TESTING.md](TESTING.md)).
 
 ## Unfinished
-Contributions and finalisation (C3), exits (C4), tranche release (C5), abandonment and bond distribution (C6),
-auditor rotation (C7), the auditor service, the frontend and deployment to Aevum. See
-[docs/ROADMAP.md](docs/ROADMAP.md).
+Exits and refunds (C4), tranche release (C5), abandonment and bond distribution (C6), auditor rotation (C7), the
+auditor service, the frontend and deployment to Aevum. The pull ledger exists, but nothing credits it yet outside
+tests. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Lineage note
 Tributary is a new product and a fresh codebase. Nothing is imported from TrustLayer or any

@@ -15,6 +15,10 @@ contract TributaryHarness is Tributary {
         _history[c] = History(completed, abandoned, largest);
     }
 
+    function credit(address to, uint256 amount) external {
+        _credit(to, amount);
+    }
+
     function exposedDigest(bytes32 domainSep, Report memory r) external pure returns (bytes32) {
         return _digest(domainSep, r);
     }
@@ -161,5 +165,48 @@ abstract contract Base is Test {
         else t.setHistory(creator, 0, 0, 0);
         id = create(goal, (goal * 500) / 10_000);
         assertEq(uint8(t.campaign(id).baselineTier), base, "test setup: unexpected baseline");
+    }
+
+    // ------------------------------------------------------------------ funding helpers (C3)
+    /// Create a campaign with the minimum bond and open it with a valid High report.
+    function openCampaign(uint256 goal) internal returns (uint256 id) {
+        id = create(goal, (goal * 500) / 10_000);
+        Tributary.Report memory r = reportFor(id, 2);
+        t.submitReport(id, r, sign(r));
+    }
+
+    function fundBacker(address who, uint256 amount) internal {
+        token.mint(who, amount);
+        vm.prank(who);
+        token.approve(address(t), type(uint256).max);
+    }
+
+    /// A backer's EIP-3009 authorization to pay `amount` into campaign `id`, signed with `pk`.
+    function authorizationFor(
+        MockTUSD8 tk,
+        Tributary tr,
+        uint256 pk,
+        address from,
+        uint256 id,
+        uint256 amount,
+        bytes32 salt,
+        uint256 validAfter,
+        uint256 validBefore
+    ) internal view returns (Tributary.Authorization memory a) {
+        bytes32 nonce = keccak256(abi.encode(id, salt));
+        bytes32 structHash = keccak256(
+            abi.encode(
+                tk.RECEIVE_WITH_AUTHORIZATION_TYPEHASH(),
+                from,
+                address(tr),
+                amount,
+                validAfter,
+                validBefore,
+                nonce
+            )
+        );
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", tk.DOMAIN_SEPARATOR(), structHash));
+        (uint8 v, bytes32 r, bytes32 ss) = vm.sign(pk, digest);
+        a = Tributary.Authorization(from, validAfter, validBefore, salt, v, r, ss);
     }
 }
