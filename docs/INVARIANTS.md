@@ -26,3 +26,9 @@ above the goal, contributions add up, backer count), creators never fund their o
 consistent final state. The handler also guards against vacuity: an action that was selected but never succeeded fails
 the run, and a separate test proves every action can run from a cold start. Share conservation per exit, release
 bound, bond exclusivity and exit liveness arrive with C4 to C6.
+
+C4 adds: exits pay exactly the exited stakes and nobody is paid twice (ACC-3, ACC-4), locked equals raised minus what
+exits took, live shares equal raised minus exited stakes (SAFE-1), and every live backer in a Failed or Active campaign
+can always exit, probed on a rolled-back snapshot after every step (SAFE-5). The handler cannot release tranches yet,
+so exit maths with released funds is covered by fuzz tests against a model of the C5 claim; the handler gains release
+actions in C5. The suite runs with `fail_on_revert = true`: a valid handler action that reverts is a handler bug.

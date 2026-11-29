@@ -86,6 +86,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
 - **Why:** the formulas are exact and fuzzable. Reverting on a mismatch keeps accounting solvent
   if the token ever changes behaviour.
 - **Evidence:** today there is no fee on transfer (C08), but tUSD8 is upgradeable (C03).
+- **Implemented in C4:** `exit` pays `contribution * (10000 - released) / 10000` rounded down and the last backer out takes whatever is still locked, so no dust is stranded. Fuzz tests show every token is accounted for to the unit.
 
 ## D-8 Creator bond with automatic distribution on abandonment
 - **Decision:** bond of at least 5% of goal, held by the contract. Returned to the creator on

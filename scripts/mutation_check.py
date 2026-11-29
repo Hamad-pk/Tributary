@@ -63,6 +63,20 @@ MUTATIONS = [
     ("C3 withdraw not locked against reentrancy", "function withdraw(address to) external nonReentrant {", "function withdraw(address to) external {"),
     ("C3 withdraw to the zero address allowed", "if (to == address(0)) revert ZeroAddress();", ""),
     ("C3 contribute not locked against reentrancy", "function contribute(uint256 id, uint256 amount) external nonReentrant {", "function contribute(uint256 id, uint256 amount) external {"),
+    # ---- C4
+    ("C4 a backer can exit twice", "if (exited[id][msg.sender]) revert AlreadyExited();", ""),
+    ("C4 non-backers can exit", "if (shares == 0) revert NotABacker();", ""),
+    ("C4 exit ignores what was already released", "payout = (shares * (BPS - _released(c))) / BPS;", "payout = shares;"),
+    ("C4 exit rounds up instead of down", "payout = (shares * (BPS - _released(c))) / BPS;", "payout = (shares * (BPS - _released(c)) + BPS - 1) / BPS;"),
+    ("C4 last backer does not sweep the dust", "if (shares == c.liveShares) {", "if (false) {"),
+    ("C4 last backer takes only their own share", "payout = c.locked;", "payout = (shares * (BPS - _released(c))) / BPS;"),
+    ("C4 live shares not reduced by an exit", "c.liveShares -= shares;", ""),
+    ("C4 locked not reduced by an exit", "c.locked -= payout;", ""),
+    ("C4 exit not recorded", "exited[id][msg.sender] = true;", ""),
+    ("C4 exit allowed in any funded state", "if (c.state != State.Failed && c.state != State.Active) revert WrongState();", "if (c.state == State.PendingReport) revert WrongState();"),
+    ("C4 payout never credited", "_credit(msg.sender, payout);", ""),
+    ("C4 exit not locked against reentrancy", "function exit(uint256 id) external nonReentrant {", "function exit(uint256 id) external {"),
+    ("C4 released lookup off by one", "return schedule(c.tier)[k - 1];", "return schedule(c.tier)[k];"),
 ]
 
 
