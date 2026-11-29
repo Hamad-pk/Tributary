@@ -19,6 +19,22 @@ contract TributaryHarness is Tributary {
         _credit(to, amount);
     }
 
+    /// Test-only model of the C5 tranche claim, so exits can be tested on campaigns where money was already
+    /// released. Same arithmetic as the SPEC: claim = liveShares * (next - previous cumulative) / 10000, and the
+    /// final claim sweeps everything still locked. Replaced by the real function in C5.
+    function claimForTest(uint256 id) external {
+        Campaign storage c = _campaigns[id];
+        uint16[] memory sch = schedule(c.tier);
+        uint8 k = c.tranchesClaimed;
+        uint256 previous = k == 0 ? 0 : sch[k - 1];
+        uint256 amount =
+            (k == sch.length - 1) ? c.locked : (c.liveShares * (sch[k] - previous)) / BPS;
+        c.locked -= amount;
+        c.tranchesClaimed = k + 1;
+        _credit(c.creator, amount);
+        if (c.tranchesClaimed == sch.length) c.state = State.Completed;
+    }
+
     function exposedDigest(bytes32 domainSep, Report memory r) external pure returns (bytes32) {
         return _digest(domainSep, r);
     }
@@ -170,7 +186,7 @@ abstract contract Base is Test {
     // ------------------------------------------------------------------ funding helpers (C3)
     /// Create a campaign with the minimum bond and open it with a valid High report.
     function openCampaign(uint256 goal) internal returns (uint256 id) {
-        id = create(goal, (goal * 500) / 10_000);
+        id = create(goal, (goal * 500 + 9_999) / 10_000); // 5% rounded up
         Tributary.Report memory r = reportFor(id, 2);
         t.submitReport(id, r, sign(r));
     }

@@ -17,14 +17,17 @@ Locally tested only, not deployed anywhere:
   implementation.
 - **C3:** contributions (approve and a one-transaction EIP-3009 path bound to the campaign), finalization, the pull
   ledger of owed balances and `withdraw(to)`, with a reentrancy lock on every state-changing function.
+- **C4:** exits and refunds. Any backer can leave a failed or active campaign and take their exact pro-rata share of
+  what is still locked, once, with rounding dust going to the last backer out. A token issuer blocking a backer can
+  stop that backer's withdrawal but never anyone's exit.
 
-131 Foundry tests including fuzz tests and random-sequence invariant tests, and a mutation check where 50
+150 Foundry tests including fuzz tests and random-sequence invariant tests, and a mutation check where 63
 deliberate bugs were all caught (see [TESTING.md](TESTING.md)).
 
 ## Unfinished
-Exits and refunds (C4), tranche release (C5), abandonment and bond distribution (C6), auditor rotation (C7), the
-auditor service, the frontend and deployment to Aevum. The pull ledger exists, but nothing credits it yet outside
-tests. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Tranche release to the creator (C5; so far only modelled in tests), abandonment and bond distribution (C6), auditor
+rotation (C7), the auditor service, the frontend and deployment to Aevum. A failed campaign's bond is not
+returnable yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Lineage note
 Tributary is a new product and a fresh codebase. Nothing is imported from TrustLayer or any

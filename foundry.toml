@@ -23,7 +23,7 @@ runs = 256
 [invariant]
 runs = 64
 depth = 64
-fail_on_revert = false
+fail_on_revert = true
 
 [profile.ci.fuzz]
 runs = 2000

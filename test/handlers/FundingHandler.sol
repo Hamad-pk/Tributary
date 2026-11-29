@@ -11,7 +11,7 @@ import {MockTUSD8} from "../mocks/MockTUSD8.sol";
 ///      the first step. Every action counts how often it was selected and how often it really did its work;
 ///      `assertNotVacuous` fails a run in which an action was selected but never succeeded.
 contract FundingHandler is Test {
-    uint256 internal constant N_ACTIONS = 10;
+    uint256 internal constant N_ACTIONS = 11;
     // action ids
     uint256 internal constant CREATE = 0;
     uint256 internal constant OPEN_REPORT = 1;
@@ -23,6 +23,7 @@ contract FundingHandler is Test {
     uint256 internal constant DONATE = 7;
     uint256 internal constant WARP = 8;
     uint256 internal constant INVALID_CALL = 9;
+    uint256 internal constant EXIT = 10;
 
     TributaryHarness public t;
     MockTUSD8 public token;
@@ -39,11 +40,12 @@ contract FundingHandler is Test {
     uint256 public ghostDonated;
     uint256 public ghostCredited;
     uint256 public ghostWithdrawn;
+    mapping(uint256 => uint256) public ghostExitPaid; // tokens credited to exiting backers, per campaign
     mapping(uint256 => uint8) internal lastState;
     bool public illegalTransition;
 
-    uint256[10] public selected;
-    uint256[10] public succeeded;
+    uint256[11] public selected;
+    uint256[11] public succeeded;
     uint256 internal nonce;
 
     constructor(TributaryHarness t_, MockTUSD8 token_, uint256 auditorPk_) {
@@ -114,12 +116,7 @@ contract FundingHandler is Test {
         selected[CONTRIBUTE]++;
         uint256 id = _ensureOpenWithRoom(idSeed);
         address backer = backers[backerSeed % backers.length];
-        uint256 amount = _amountFor(id, amountSeed);
-        token.mint(backer, amount);
-        vm.prank(backer);
-        t.contribute(id, amount);
-        ghostRaised[id] += amount;
-        ghostTotalContributed += amount;
+        _contributeTracked(backer, id, _amountFor(id, amountSeed));
         succeeded[CONTRIBUTE]++;
         _observe();
     }
@@ -197,6 +194,18 @@ contract FundingHandler is Test {
         _observe();
     }
 
+    function exitBacker(uint256 idSeed, uint256 backerSeed) external {
+        selected[EXIT]++;
+        (uint256 id, address backer, bool found) = _findLiveBacker(idSeed, backerSeed);
+        if (!found) {
+            _newFinalized(idSeed);
+            (id, backer, found) = _findLiveBacker(idSeed, backerSeed);
+        }
+        _exitTracked(id, backer);
+        succeeded[EXIT]++;
+        _observe();
+    }
+
     function warpTime(uint256 secs) external {
         selected[WARP]++;
         vm.warp(block.timestamp + bound(secs, 1, 3 days));
@@ -209,7 +218,13 @@ contract FundingHandler is Test {
     function invalidCall(uint256 seed, uint256 idSeed, address who) external {
         selected[INVALID_CALL]++;
         uint256 id = bound(idSeed, 0, t.campaignCount() + 2);
-        uint256 pick = seed % 6;
+        uint256 pick = seed % 8;
+        if (pick >= 6) {
+            _hostileExit(pick == 6, seed, idSeed);
+            succeeded[INVALID_CALL]++;
+            _observe();
+            return;
+        }
         if (pick >= 4) {
             _hostileContribution(pick == 4, seed, idSeed);
             succeeded[INVALID_CALL]++;
@@ -262,6 +277,95 @@ contract FundingHandler is Test {
         uint256 delta = t.campaign(id).raised - raisedBefore;
         ghostRaised[id] += delta;
         ghostTotalContributed += delta;
+    }
+
+    function _contributeTracked(address backer, uint256 id, uint256 amount) internal {
+        token.mint(backer, amount);
+        vm.prank(backer);
+        t.contribute(id, amount);
+        ghostRaised[id] += amount;
+        ghostTotalContributed += amount;
+    }
+
+    function _exitTracked(uint256 id, address backer) internal {
+        uint256 before = t.owed(backer);
+        vm.prank(backer);
+        t.exit(id);
+        ghostExitPaid[id] += t.owed(backer) - before;
+    }
+
+    /// Tries to exit twice, or to exit as someone who may not. A wrongful success shows up in the tally.
+    function _hostileExit(bool repeat, uint256 seed, uint256 idSeed) internal {
+        uint256 n = t.campaignCount();
+        if (n == 0) return;
+        uint256 id = 1 + (idSeed % n);
+        address who;
+        if (repeat) {
+            // prefer a backer who already exited
+            who = backers[seed % backers.length];
+            for (uint256 j = 0; j < backers.length; j++) {
+                address cand = backers[((seed % backers.length) + j) % backers.length];
+                if (t.exited(id, cand)) {
+                    who = cand;
+                    break;
+                }
+            }
+        } else {
+            who = _actor(seed);
+        }
+        uint256 before = t.owed(who);
+        vm.prank(who);
+        try t.exit(id) {} catch {}
+        ghostExitPaid[id] += t.owed(who) - before;
+    }
+
+    /// A finalized campaign (Failed or Active) with two contributors, built from scratch.
+    function _newFinalized(uint256 seed) internal {
+        uint256 id = _createNew(seed);
+        _openNew(id, seed);
+        _contributeTracked(backers[seed % backers.length], id, _amountFor(id, seed));
+        if (_hasRoom(id)) {
+            _contributeTracked(
+                backers[((seed % backers.length) + 1) % backers.length],
+                id,
+                _amountFor(id, seed >> 4)
+            );
+        }
+        Tributary.Campaign memory c = t.campaign(id);
+        if (c.raised != c.goal && block.timestamp < c.deadline) vm.warp(c.deadline);
+        t.finalize(id);
+        _observe();
+    }
+
+    /// First live backer found, scanning from a seeded offset.
+    function _findLiveBacker(uint256 idSeed, uint256 backerSeed)
+        internal
+        view
+        returns (uint256 id, address backer, bool found)
+    {
+        uint256 n = t.campaignCount();
+        uint256 total;
+        for (uint256 i = 1; i <= n; i++) {
+            for (uint256 j = 0; j < backers.length; j++) {
+                if (_isLive(i, backers[j])) total++;
+            }
+        }
+        if (total == 0) return (0, address(0), false);
+        uint256 k = ((idSeed % total) + (backerSeed % total)) % total;
+        for (uint256 i = 1; i <= n; i++) {
+            for (uint256 j = 0; j < backers.length; j++) {
+                if (_isLive(i, backers[j])) {
+                    if (k == 0) return (i, backers[j], true);
+                    k--;
+                }
+            }
+        }
+    }
+
+    function _isLive(uint256 id, address backer) internal view returns (bool) {
+        Tributary.State st = t.campaign(id).state;
+        return (st == Tributary.State.Failed || st == Tributary.State.Active)
+            && t.contributions(id, backer) > 0 && !t.exited(id, backer);
     }
 
     function _actor(uint256 seed) internal view returns (address) {
@@ -321,6 +425,10 @@ contract FundingHandler is Test {
             }
         }
         id = _createNew(seed);
+        _openNew(id, seed);
+    }
+
+    function _openNew(uint256 id, uint256 seed) internal {
         Tributary.Campaign memory c = t.campaign(id);
         Tributary.Report memory r = Tributary.Report({
             campaignId: id,

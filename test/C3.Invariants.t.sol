@@ -14,7 +14,7 @@ contract C3InvariantTest is Base {
         super.setUp();
         handler = new FundingHandler(t, token, auditorPk);
         targetContract(address(handler));
-        bytes4[] memory selectors = new bytes4[](10);
+        bytes4[] memory selectors = new bytes4[](11);
         selectors[0] = handler.create.selector;
         selectors[1] = handler.openWithReport.selector;
         selectors[2] = handler.openWithoutReport.selector;
@@ -25,6 +25,7 @@ contract C3InvariantTest is Base {
         selectors[7] = handler.donate.selector;
         selectors[8] = handler.warpTime.selector;
         selectors[9] = handler.invalidCall.selector;
+        selectors[10] = handler.exitBacker.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
     }
 
@@ -79,7 +80,11 @@ contract C3InvariantTest is Base {
             }
             assertEq(sum, c.raised, "SAFE-10: contributions do not add up");
             assertEq(contributors, c.backerCount, "SAFE-10: backer count wrong");
-            assertEq(c.locked, c.raised, "no exits exist yet, so everything raised is still locked");
+            assertEq(
+                c.locked,
+                c.raised - handler.ghostExitPaid(i),
+                "locked = raised minus what exits took"
+            );
         }
     }
 
@@ -102,7 +107,7 @@ contract C3InvariantTest is Base {
             Tributary.Campaign memory c = t.campaign(i);
             bool finalized = c.state == Tributary.State.Active || c.state == Tributary.State.Failed;
             assertEq(
-                c.liveShares, finalized ? c.raised : 0, "SAFE-1: shares only exist after finalize"
+                c.liveShares, finalized ? c.raised - _exitedSum(i) : 0, "SAFE-1: live shares wrong"
             );
             if (c.state == Tributary.State.Active) {
                 assertEq(c.raised, c.goal, "Active means the goal was met");
@@ -116,6 +121,47 @@ contract C3InvariantTest is Base {
             } else if (c.state != Tributary.State.None) {
                 assertGe(uint8(c.tier), uint8(c.baselineTier), "SAFE-2: tier below the baseline");
             }
+        }
+    }
+
+    // Exits pay exactly what the exiting backers put in (nothing has been released yet in this suite), and no
+    // backer is ever paid twice. (ACC-3, ACC-4)
+    function invariant_ACC4_exitsPayExactlyTheExitedContributionsOnce() public view {
+        uint256 n = t.campaignCount();
+        for (uint256 i = 1; i <= n; i++) {
+            assertEq(
+                handler.ghostExitPaid(i),
+                _exitedSum(i),
+                "ACC-4: exits paid more or less than the exited stakes"
+            );
+        }
+    }
+
+    // Any backer with a live stake in a Failed or Active campaign can always exit. Each probe runs on a snapshot
+    // that is rolled back, so the sequence is not disturbed. (SAFE-5)
+    function invariant_SAFE5_everyLiveBackerCanAlwaysExit() public {
+        uint256 n = t.campaignCount();
+        for (uint256 i = 1; i <= n; i++) {
+            Tributary.State st = t.campaign(i).state;
+            if (st != Tributary.State.Failed && st != Tributary.State.Active) continue;
+            for (uint256 b = 0; b < handler.backerCountTotal(); b++) {
+                address backer = handler.backers(b);
+                if (t.contributions(i, backer) == 0 || t.exited(i, backer)) continue;
+                uint256 snap = vm.snapshotState();
+                vm.prank(backer);
+                try t.exit(i) {}
+                catch {
+                    fail("SAFE-5: a live backer could not exit");
+                }
+                vm.revertToState(snap);
+            }
+        }
+    }
+
+    function _exitedSum(uint256 id) internal view returns (uint256 sum) {
+        for (uint256 b = 0; b < handler.backerCountTotal(); b++) {
+            address backer = handler.backers(b);
+            if (t.exited(id, backer)) sum += t.contributions(id, backer);
         }
     }
 
@@ -136,7 +182,8 @@ contract C3InvariantTest is Base {
         handler.donate(11);
         handler.warpTime(12);
         handler.invalidCall(13, 14, address(0xBAD));
-        for (uint256 i = 0; i < 10; i++) {
+        handler.exitBacker(15, 16);
+        for (uint256 i = 0; i < 11; i++) {
             assertEq(handler.succeeded(i), 1, "an action could not run from a cold start");
         }
         handler.assertNotVacuous();

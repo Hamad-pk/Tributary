@@ -26,7 +26,7 @@ interface IERC3009 {
 /// @title Tributary
 /// @notice Crowdfunding in tUSD8 with risk-tiered, exit-protected release.
 /// @dev Increments so far: C1 (parameters, baseline tier, createCampaign with bond), C2 (auditor report,
-///      fallback opening) and C3 (contributions, finalize, owed ledger, withdraw). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
+///      fallback opening), C3 (contributions, finalize, owed ledger, withdraw) and C4 (exits and refunds). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
 ///      Shanghai-only: no transient storage, no MCOPY. No proxy, no pause, no owner over funds.
 contract Tributary {
     /*//////////////////////////////////////////////////////////////
@@ -109,6 +109,7 @@ contract Tributary {
         uint256 liveShares; // contributions of backers who have not exited (set at finalize)
         uint32 backerCount; // distinct contributors
         uint64 lastProgressAt; // finalize time; later increments move it
+        uint8 tranchesClaimed; // tranche releases paid to the creator so far (written from C5 on)
     }
 
     struct History {
@@ -183,6 +184,8 @@ contract Tributary {
     /// Payouts credited to an account and not yet withdrawn (pull ledger, D-2).
     mapping(address account => uint256) public owed;
     uint256 public totalOwed;
+    /// True once a backer has taken their exit from a campaign. Contributions stay on record.
+    mapping(uint256 id => mapping(address backer => bool)) public exited;
 
     uint256 private _locked = 1;
 
@@ -214,6 +217,7 @@ contract Tributary {
     event Contributed(uint256 indexed id, address indexed backer, uint256 amount, uint256 raised);
     event CampaignFinalized(uint256 indexed id, State state, uint256 raised);
     event Withdrawn(address indexed account, address indexed to, uint256 amount);
+    event Exited(uint256 indexed id, address indexed backer, uint256 shares, uint256 payout);
 
     error Reentrancy();
     error FundingClosed();
@@ -223,6 +227,8 @@ contract Tributary {
     error GoalExceeded();
     error ZeroAddress();
     error NothingOwed();
+    error NotABacker();
+    error AlreadyExited();
     error ZeroAuditor();
     error UnknownCampaign();
     error WrongState();
@@ -353,7 +359,8 @@ contract Tributary {
             locked: 0,
             liveShares: 0,
             backerCount: 0,
-            lastProgressAt: 0
+            lastProgressAt: 0,
+            tranchesClaimed: 0
         });
 
         _pull(msg.sender, bond);
@@ -460,6 +467,36 @@ contract Tributary {
         totalOwed -= amount;
         _push(to, amount);
         emit Withdrawn(msg.sender, to, amount);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                           C4: EXITS AND REFUNDS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Leave a Failed or Active campaign and take your share of what is still locked.
+    /// @dev Payout = contribution * (10000 - released bps) / 10000, rounded down. A failed campaign has released
+    ///      nothing, so the refund is 100%. The last backer out also takes the rounding dust. The payout is
+    ///      credited to the pull ledger; no token moves here (D-2). One exit per backer (ACC-4).
+    function exit(uint256 id) external nonReentrant {
+        Campaign storage c = _campaigns[id];
+        if (c.state == State.None) revert UnknownCampaign();
+        if (c.state != State.Failed && c.state != State.Active) revert WrongState();
+        uint256 shares = contributions[id][msg.sender];
+        if (shares == 0) revert NotABacker();
+        if (exited[id][msg.sender]) revert AlreadyExited();
+
+        uint256 payout;
+        if (shares == c.liveShares) {
+            payout = c.locked;
+        } else {
+            payout = (shares * (BPS - _released(c))) / BPS;
+        }
+
+        exited[id][msg.sender] = true;
+        c.liveShares -= shares;
+        c.locked -= payout;
+        _credit(msg.sender, payout);
+        emit Exited(id, msg.sender, shares, payout);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -589,6 +626,13 @@ contract Tributary {
         if (uint256(s) > HALF_ORDER || (v != 27 && v != 28)) revert BadSignature();
         signer = ecrecover(digest, v, r, s);
         if (signer == address(0)) revert BadSignature();
+    }
+
+    /// @dev Cumulative basis points of each backer's contribution already released to the creator.
+    function _released(Campaign storage c) private view returns (uint256) {
+        uint8 k = c.tranchesClaimed;
+        if (k == 0) return 0;
+        return schedule(c.tier)[k - 1];
     }
 
     /// @dev Credit a payout to the pull ledger. Only later increments (exit, claim, bond) call this.
