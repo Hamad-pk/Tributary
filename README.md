@@ -20,14 +20,17 @@ Locally tested only, not deployed anywhere:
 - **C4:** exits and refunds. Any backer can leave a failed or active campaign and take their exact pro-rata share of
   what is still locked, once, with rounding dust going to the last backer out. A token issuer blocking a backer can
   stop that backer's withdrawal but never anyone's exit.
+- **C5:** tranche release. The creator requests a release, backers get a challenge window (2, 4 or 7 days by tier) in
+  which they can exit, then the creator claims an amount computed from the backers still in. The first release is
+  never more than 40%. Completing a campaign credits the creator's history only if enough backers stayed to the end.
 
-150 Foundry tests including fuzz tests and random-sequence invariant tests, and a mutation check where 63
+175 Foundry tests including fuzz tests and random-sequence invariant tests, and a mutation check where 84
 deliberate bugs were all caught (see [TESTING.md](TESTING.md)).
 
 ## Unfinished
-Tranche release to the creator (C5; so far only modelled in tests), abandonment and bond distribution (C6), auditor
-rotation (C7), the auditor service, the frontend and deployment to Aevum. A failed campaign's bond is not
-returnable yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Abandonment and the bond's fate (C6), auditor rotation (C7), the auditor service, the frontend and deployment to
+Aevum. Until C6, a creator who stops responding is not penalised (backers can still exit) and no bond is returnable.
+See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Lineage note
 Tributary is a new product and a fresh codebase. Nothing is imported from TrustLayer or any

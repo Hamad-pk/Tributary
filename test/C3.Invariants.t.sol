@@ -8,13 +8,14 @@ import {FundingHandler} from "./handlers/FundingHandler.sol";
 /// Invariants for C3 (funding and the ledger). The handler mixes valid actions, failing calls, boundary time
 /// jumps and direct token donations. See docs/INVARIANTS.md.
 contract C3InvariantTest is Base {
+    uint256 internal constant BPS = 10_000;
     FundingHandler internal handler;
 
     function setUp() public override {
         super.setUp();
         handler = new FundingHandler(t, token, auditorPk);
         targetContract(address(handler));
-        bytes4[] memory selectors = new bytes4[](11);
+        bytes4[] memory selectors = new bytes4[](13);
         selectors[0] = handler.create.selector;
         selectors[1] = handler.openWithReport.selector;
         selectors[2] = handler.openWithoutReport.selector;
@@ -26,6 +27,8 @@ contract C3InvariantTest is Base {
         selectors[8] = handler.warpTime.selector;
         selectors[9] = handler.invalidCall.selector;
         selectors[10] = handler.exitBacker.selector;
+        selectors[11] = handler.releaseRequest.selector;
+        selectors[12] = handler.releaseClaim.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
     }
 
@@ -82,7 +85,7 @@ contract C3InvariantTest is Base {
             assertEq(contributors, c.backerCount, "SAFE-10: backer count wrong");
             assertEq(
                 c.locked,
-                c.raised - handler.ghostExitPaid(i),
+                c.raised - handler.ghostExitPaid(i) - handler.ghostCreatorPaid(i),
                 "locked = raised minus what exits took"
             );
         }
@@ -105,12 +108,25 @@ contract C3InvariantTest is Base {
         uint256 n = t.campaignCount();
         for (uint256 i = 1; i <= n; i++) {
             Tributary.Campaign memory c = t.campaign(i);
-            bool finalized = c.state == Tributary.State.Active || c.state == Tributary.State.Failed;
+            bool finalized = c.state == Tributary.State.Active || c.state == Tributary.State.Failed
+                || c.state == Tributary.State.Completed;
             assertEq(
                 c.liveShares, finalized ? c.raised - _exitedSum(i) : 0, "SAFE-1: live shares wrong"
             );
             if (c.state == Tributary.State.Active) {
                 assertEq(c.raised, c.goal, "Active means the goal was met");
+                assertLt(
+                    c.tranchesClaimed, t.schedule(c.tier).length, "Active means tranches are left"
+                );
+            }
+            if (c.state == Tributary.State.Completed) {
+                assertEq(c.raised, c.goal, "Completed means the goal was met");
+                assertEq(
+                    c.tranchesClaimed,
+                    t.schedule(c.tier).length,
+                    "Completed means every tranche was claimed"
+                );
+                assertEq(c.locked, 0, "Completed means nothing is left locked");
             }
             if (c.state == Tributary.State.Failed) {
                 assertLt(c.raised, c.goal, "Failed means the goal was missed");
@@ -126,14 +142,24 @@ contract C3InvariantTest is Base {
 
     // Exits pay exactly what the exiting backers put in (nothing has been released yet in this suite), and no
     // backer is ever paid twice. (ACC-3, ACC-4)
-    function invariant_ACC4_exitsPayExactlyTheExitedContributionsOnce() public view {
+    function invariant_ACC4_exitsNeverPayMoreThanTheExitedStakesAndOnlyOnce() public view {
         uint256 n = t.campaignCount();
         for (uint256 i = 1; i <= n; i++) {
-            assertEq(
-                handler.ghostExitPaid(i),
-                _exitedSum(i),
-                "ACC-4: exits paid more or less than the exited stakes"
-            );
+            uint256 stakes = _exitedSum(i);
+            if (t.campaign(i).tranchesClaimed == 0) {
+                assertEq(
+                    handler.ghostExitPaid(i),
+                    stakes,
+                    "ACC-4: before any release, exits repay exactly the stakes"
+                );
+            } else {
+                // after releases each exit pays less than the stake; only the last exiter's dust can add to it
+                assertLe(
+                    handler.ghostExitPaid(i),
+                    stakes + handler.ghostOps(i),
+                    "ACC-4: exits paid more than the stakes"
+                );
+            }
         }
     }
 
@@ -165,6 +191,72 @@ contract C3InvariantTest is Base {
         }
     }
 
+    // What is locked always covers what the backers still in are owed, with at most one unit of dust per
+    // operation, however exits and releases interleave. (ACC-2)
+    function invariant_ACC2_lockedAlwaysCoversWhatTheBackersStillInAreOwed() public view {
+        uint256 n = t.campaignCount();
+        for (uint256 i = 1; i <= n; i++) {
+            Tributary.Campaign memory c = t.campaign(i);
+            if (c.state != Tributary.State.Active) continue;
+            uint256 owedToLive = c.liveShares * (BPS - _cum(c));
+            assertGe(c.locked * BPS, owedToLive, "ACC-2: under-locked");
+            assertLe(
+                c.locked * BPS - owedToLive, (handler.ghostOps(i) + 1) * BPS, "ACC-2: too much dust"
+            );
+        }
+    }
+
+    // The creator is never paid more than the schedule allows (plus dust), and the first release never exceeds
+    // 40% of what was raised. (SAFE-3, TIER-5)
+    function invariant_SAFE3_theCreatorNeverReceivesMoreThanTheScheduleAllows() public view {
+        uint256 n = t.campaignCount();
+        for (uint256 i = 1; i <= n; i++) {
+            Tributary.Campaign memory c = t.campaign(i);
+            assertLe(
+                handler.ghostCreatorPaid(i) * BPS,
+                c.raised * _cum(c) + (handler.ghostOps(i) + 1) * BPS,
+                "SAFE-3: creator overpaid"
+            );
+            assertLe(
+                handler.ghostFirstClaim(i) * BPS, c.raised * 4000, "TIER-5: first release above 40%"
+            );
+        }
+    }
+
+    // Only the creator can ever request or claim. (AUTH-2)
+    function invariant_AUTH2_onlyTheCreatorEverReleases() public view {
+        assertFalse(
+            handler.unauthorizedRelease(), "AUTH-2: someone else requested or claimed a release"
+        );
+    }
+
+    // A creator's history is exactly the completed campaigns that kept enough backers and stake to the end. (TIER-6)
+    function invariant_TIER6_historyMatchesTheCompletedCampaignsThatQualify() public view {
+        uint256 n = t.campaignCount();
+        for (uint256 ci = 0; ci < handler.creatorCountTotal(); ci++) {
+            address who = handler.creators(ci);
+            uint32 expected;
+            uint256 largest;
+            for (uint256 i = 1; i <= n; i++) {
+                Tributary.Campaign memory c = t.campaign(i);
+                bool qualifies = c.backerCount - c.exitCount >= t.historyMinBackers()
+                    && c.liveShares >= t.historyMinRaised();
+                if (c.creator == who && c.state == Tributary.State.Completed && qualifies) {
+                    expected++;
+                    if (c.goal > largest) largest = c.goal;
+                }
+            }
+            Tributary.History memory h = t.history(who);
+            assertEq(h.completed, expected, "TIER-6: wrong completed count");
+            assertEq(h.largestCompletedGoal, largest, "TIER-6: wrong largest goal");
+            assertEq(h.abandoned, 0);
+        }
+    }
+
+    function _cum(Tributary.Campaign memory c) internal view returns (uint256) {
+        return c.tranchesClaimed == 0 ? 0 : t.schedule(c.tier)[c.tranchesClaimed - 1];
+    }
+
     // The suite must not pass by doing nothing: an action that was selected must have really run.
     function afterInvariant() public view {
         handler.assertNotVacuous();
@@ -183,7 +275,9 @@ contract C3InvariantTest is Base {
         handler.warpTime(12);
         handler.invalidCall(13, 14, address(0xBAD));
         handler.exitBacker(15, 16);
-        for (uint256 i = 0; i < 11; i++) {
+        handler.releaseRequest(17);
+        handler.releaseClaim(18);
+        for (uint256 i = 0; i < 13; i++) {
             assertEq(handler.succeeded(i), 1, "an action could not run from a cold start");
         }
         handler.assertNotVacuous();

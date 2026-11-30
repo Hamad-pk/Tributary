@@ -19,22 +19,6 @@ contract TributaryHarness is Tributary {
         _credit(to, amount);
     }
 
-    /// Test-only model of the C5 tranche claim, so exits can be tested on campaigns where money was already
-    /// released. Same arithmetic as the SPEC: claim = liveShares * (next - previous cumulative) / 10000, and the
-    /// final claim sweeps everything still locked. Replaced by the real function in C5.
-    function claimForTest(uint256 id) external {
-        Campaign storage c = _campaigns[id];
-        uint16[] memory sch = schedule(c.tier);
-        uint8 k = c.tranchesClaimed;
-        uint256 previous = k == 0 ? 0 : sch[k - 1];
-        uint256 amount =
-            (k == sch.length - 1) ? c.locked : (c.liveShares * (sch[k] - previous)) / BPS;
-        c.locked -= amount;
-        c.tranchesClaimed = k + 1;
-        _credit(c.creator, amount);
-        if (c.tranchesClaimed == sch.length) c.state = State.Completed;
-    }
-
     function exposedDigest(bytes32 domainSep, Report memory r) external pure returns (bytes32) {
         return _digest(domainSep, r);
     }
@@ -224,5 +208,15 @@ abstract contract Base is Test {
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", tk.DOMAIN_SEPARATOR(), structHash));
         (uint8 v, bytes32 r, bytes32 ss) = vm.sign(pk, digest);
         a = Tributary.Authorization(from, validAfter, validBefore, salt, v, r, ss);
+    }
+
+    // ------------------------------------------------------------------ release helpers (C5)
+    /// The creator requests the next tranche, waits out the challenge window, and claims it.
+    function release(uint256 id) internal {
+        vm.prank(creator);
+        t.requestRelease(id);
+        vm.warp(t.campaign(id).claimableAt);
+        vm.prank(creator);
+        t.claimTranche(id);
     }
 }

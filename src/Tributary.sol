@@ -26,7 +26,8 @@ interface IERC3009 {
 /// @title Tributary
 /// @notice Crowdfunding in tUSD8 with risk-tiered, exit-protected release.
 /// @dev Increments so far: C1 (parameters, baseline tier, createCampaign with bond), C2 (auditor report,
-///      fallback opening), C3 (contributions, finalize, owed ledger, withdraw) and C4 (exits and refunds). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
+///      fallback opening), C3 (contributions, finalize, owed ledger, withdraw), C4 (exits and refunds) and
+///      C5 (tranche release). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
 ///      Shanghai-only: no transient storage, no MCOPY. No proxy, no pause, no owner over funds.
 contract Tributary {
     /*//////////////////////////////////////////////////////////////
@@ -109,7 +110,10 @@ contract Tributary {
         uint256 liveShares; // contributions of backers who have not exited (set at finalize)
         uint32 backerCount; // distinct contributors
         uint64 lastProgressAt; // finalize time; later increments move it
-        uint8 tranchesClaimed; // tranche releases paid to the creator so far (written from C5 on)
+        uint8 tranchesClaimed; // tranche releases paid to the creator so far
+        bool releasePending; // the creator has requested a release and is waiting out the challenge window
+        uint64 claimableAt; // when the pending release may be claimed
+        uint32 exitCount; // backers who have exited
     }
 
     struct History {
@@ -218,6 +222,8 @@ contract Tributary {
     event CampaignFinalized(uint256 indexed id, State state, uint256 raised);
     event Withdrawn(address indexed account, address indexed to, uint256 amount);
     event Exited(uint256 indexed id, address indexed backer, uint256 shares, uint256 payout);
+    event ReleaseRequested(uint256 indexed id, uint256 trancheNumber, uint64 claimableAt);
+    event TrancheClaimed(uint256 indexed id, uint256 trancheNumber, uint256 amount, bool completed);
 
     error Reentrancy();
     error FundingClosed();
@@ -229,6 +235,11 @@ contract Tributary {
     error NothingOwed();
     error NotABacker();
     error AlreadyExited();
+    error NotCreator();
+    error ReleaseAlreadyPending();
+    error NoReleasePending();
+    error ReleaseWindowOpen();
+    error NothingToRelease();
     error ZeroAuditor();
     error UnknownCampaign();
     error WrongState();
@@ -360,7 +371,10 @@ contract Tributary {
             liveShares: 0,
             backerCount: 0,
             lastProgressAt: 0,
-            tranchesClaimed: 0
+            tranchesClaimed: 0,
+            releasePending: false,
+            claimableAt: 0,
+            exitCount: 0
         });
 
         _pull(msg.sender, bond);
@@ -494,9 +508,54 @@ contract Tributary {
 
         exited[id][msg.sender] = true;
         c.liveShares -= shares;
+        c.exitCount += 1;
         c.locked -= payout;
         _credit(msg.sender, payout);
         emit Exited(id, msg.sender, shares, payout);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                             C5: TRANCHE RELEASE
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Creator asks for the next tranche. Backers now have the tier's challenge window to exit.
+    function requestRelease(uint256 id) external nonReentrant {
+        Campaign storage c = _creatorCampaign(id);
+        if (c.releasePending) revert ReleaseAlreadyPending();
+        c.releasePending = true;
+        c.claimableAt = uint64(block.timestamp) + challengeWindow(c.tier);
+        c.lastProgressAt = uint64(block.timestamp);
+        emit ReleaseRequested(id, uint256(c.tranchesClaimed) + 1, c.claimableAt);
+    }
+
+    /// @notice Creator collects the requested tranche once the challenge window has passed.
+    /// @dev The amount is computed now, from the backers who are still in, so exits during the window shrink it.
+    ///      It is credited to the pull ledger. The last tranche sweeps whatever is still locked and completes the
+    ///      campaign (and may credit the creator's history).
+    function claimTranche(uint256 id) external nonReentrant {
+        Campaign storage c = _creatorCampaign(id);
+        if (!c.releasePending) revert NoReleasePending();
+        if (block.timestamp < c.claimableAt) revert ReleaseWindowOpen();
+
+        uint256 amount = _nextAmount(c);
+        c.locked -= amount;
+        c.tranchesClaimed += 1;
+        c.releasePending = false;
+        c.claimableAt = 0;
+        c.lastProgressAt = uint64(block.timestamp);
+        _credit(c.creator, amount);
+
+        bool completed = c.tranchesClaimed == schedule(c.tier).length;
+        if (completed) {
+            c.state = State.Completed;
+            _creditHistory(c);
+        }
+        emit TrancheClaimed(id, c.tranchesClaimed, amount, completed);
+    }
+
+    /// @notice What the creator would receive if the next tranche were claimed right now.
+    function nextRelease(uint256 id) external view returns (uint256) {
+        return _nextAmount(_campaigns[id]);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -626,6 +685,36 @@ contract Tributary {
         if (uint256(s) > HALF_ORDER || (v != 27 && v != 28)) revert BadSignature();
         signer = ecrecover(digest, v, r, s);
         if (signer == address(0)) revert BadSignature();
+    }
+
+    /// @dev Shared guard for the creator's release functions: an Active campaign, its creator, and backers left.
+    function _creatorCampaign(uint256 id) private view returns (Campaign storage c) {
+        c = _campaigns[id];
+        if (c.state == State.None) revert UnknownCampaign();
+        if (c.state != State.Active) revert WrongState();
+        if (msg.sender != c.creator) revert NotCreator();
+        if (c.liveShares == 0) revert NothingToRelease();
+    }
+
+    /// @dev Next tranche: liveShares * (next cumulative - previous cumulative) / 10000, rounded down. The last
+    ///      tranche takes everything still locked, so no dust is stranded.
+    function _nextAmount(Campaign storage c) private view returns (uint256) {
+        uint16[] memory sch = schedule(c.tier);
+        uint8 k = c.tranchesClaimed;
+        if (k >= sch.length) return 0;
+        if (k == sch.length - 1) return c.locked;
+        uint256 previous = k == 0 ? 0 : sch[k - 1];
+        return (c.liveShares * (sch[k] - previous)) / BPS;
+    }
+
+    /// @dev History credit (TIER-6): at completion, enough backers must still be in with enough stake. Backers
+    ///      who exited do not count, so opening a campaign and walking away earns nothing.
+    function _creditHistory(Campaign storage c) private {
+        if (c.backerCount - c.exitCount >= historyMinBackers && c.liveShares >= historyMinRaised) {
+            History storage h = _history[c.creator];
+            h.completed += 1;
+            if (c.goal > h.largestCompletedGoal) h.largestCompletedGoal = c.goal;
+        }
     }
 
     /// @dev Cumulative basis points of each backer's contribution already released to the creator.

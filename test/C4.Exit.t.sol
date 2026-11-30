@@ -96,7 +96,7 @@ contract C4Test is Base {
     function test_SAFE5_aCompletedCampaignHasNothingLeftToExit() public {
         uint256 id = _active(G, 400 * ONE, 300 * ONE);
         for (uint256 i = 0; i < 5; i++) {
-            t.claimForTest(id);
+            release(id);
         }
         assertEq(uint8(t.campaign(id).state), uint8(Tributary.State.Completed));
         vm.prank(alice);
@@ -129,8 +129,8 @@ contract C4Test is Base {
 
     function test_ACC2_exitAfterReleasesIsTheExactProRataOfWhatIsStillLocked() public {
         uint256 id = _active(G, 600 * ONE, 300 * ONE); // carol 100
-        t.claimForTest(id);
-        t.claimForTest(id); // High tier: 20% + 20% released, 60% still locked
+        release(id);
+        release(id); // High tier: 20% + 20% released, 60% still locked
         assertEq(t.campaign(id).locked, 600 * ONE);
         assertEq(_exit(alice, id), 360 * ONE); // 600 * 60%
         assertEq(_exit(bob, id), 180 * ONE); // 300 * 60%
@@ -142,7 +142,7 @@ contract C4Test is Base {
     function test_ACC2_theLastBackerOutTakesTheRoundingDust() public {
         uint256 goal = 1_000_000;
         uint256 id = _active(goal, 333_333, 333_333); // carol 333_334
-        t.claimForTest(id); // creator claim: 1_000_000 * 20% = 200_000; locked 800_000
+        release(id); // creator claim: 1_000_000 * 20% = 200_000; locked 800_000
         assertEq(_exit(alice, id), 266_666); // floor(333_333 * 0.8) = 266_666.4
         assertEq(_exit(bob, id), 266_666);
         // ideal for carol is floor(333_334 * 0.8) = 267_467? no: 266_667.2 -> 266_667; she gets the dust too
@@ -158,7 +158,7 @@ contract C4Test is Base {
     function test_ACC2_theOrderOfExitsDoesNotChangeWhatIsFairForEveryoneButTheDust() public {
         uint256 goal = 1_000_000;
         uint256 id = _active(goal, 333_333, 333_333);
-        t.claimForTest(id);
+        release(id);
         uint256 snap = vm.snapshotState();
         uint256 aFirst = _exit(alice, id);
         _exit(bob, id);
@@ -207,7 +207,7 @@ contract C4Test is Base {
         sc.id = _active(sc.goal, a, b);
         sc.claims = bound(claimsSeed, 0, 4);
         for (uint256 i = 0; i < sc.claims; i++) {
-            t.claimForTest(sc.id);
+            release(sc.id);
         }
         sc.cum = sc.claims == 0 ? 0 : t.schedule(Tributary.Tier.High)[sc.claims - 1];
     }
@@ -283,7 +283,7 @@ contract C4Test is Base {
 
     function test_SAFE5_everyOrderOfExitsWorksForEveryBacker() public {
         uint256 id = _active(G, 500 * ONE, 300 * ONE);
-        t.claimForTest(id);
+        release(id);
         uint256 snap = vm.snapshotState();
         uint256[3][6] memory perms = [
             [uint256(0), 1, 2],

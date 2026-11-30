@@ -11,7 +11,7 @@ import {MockTUSD8} from "../mocks/MockTUSD8.sol";
 ///      the first step. Every action counts how often it was selected and how often it really did its work;
 ///      `assertNotVacuous` fails a run in which an action was selected but never succeeded.
 contract FundingHandler is Test {
-    uint256 internal constant N_ACTIONS = 11;
+    uint256 internal constant N_ACTIONS = 13;
     // action ids
     uint256 internal constant CREATE = 0;
     uint256 internal constant OPEN_REPORT = 1;
@@ -24,6 +24,8 @@ contract FundingHandler is Test {
     uint256 internal constant WARP = 8;
     uint256 internal constant INVALID_CALL = 9;
     uint256 internal constant EXIT = 10;
+    uint256 internal constant RELEASE_REQUEST = 11;
+    uint256 internal constant RELEASE_CLAIM = 12;
 
     TributaryHarness public t;
     MockTUSD8 public token;
@@ -41,11 +43,15 @@ contract FundingHandler is Test {
     uint256 public ghostCredited;
     uint256 public ghostWithdrawn;
     mapping(uint256 => uint256) public ghostExitPaid; // tokens credited to exiting backers, per campaign
+    mapping(uint256 => uint256) public ghostCreatorPaid; // tokens credited to the creator by claims, per campaign
+    mapping(uint256 => uint256) public ghostFirstClaim; // size of the creator's first claim, per campaign
+    mapping(uint256 => uint256) public ghostOps; // successful exits plus claims, per campaign (bounds the dust)
+    bool public unauthorizedRelease; // set if anyone but the creator ever managed to request or claim
     mapping(uint256 => uint8) internal lastState;
     bool public illegalTransition;
 
-    uint256[11] public selected;
-    uint256[11] public succeeded;
+    uint256[13] public selected;
+    uint256[13] public succeeded;
     uint256 internal nonce;
 
     constructor(TributaryHarness t_, MockTUSD8 token_, uint256 auditorPk_) {
@@ -206,6 +212,27 @@ contract FundingHandler is Test {
         _observe();
     }
 
+    /// The creator requests a release (preparing an Active campaign with no pending release if needed).
+    function releaseRequest(uint256 idSeed) external {
+        selected[RELEASE_REQUEST]++;
+        uint256 id = _ensureActive(false, idSeed);
+        vm.prank(t.campaign(id).creator);
+        t.requestRelease(id);
+        succeeded[RELEASE_REQUEST]++;
+        _observe();
+    }
+
+    /// The creator claims a pending release after waiting out its window (requesting one first if needed).
+    function releaseClaim(uint256 idSeed) external {
+        selected[RELEASE_CLAIM]++;
+        uint256 id = _ensureActive(true, idSeed);
+        Tributary.Campaign memory c = t.campaign(id);
+        if (block.timestamp < c.claimableAt) vm.warp(c.claimableAt);
+        _claimTracked(id);
+        succeeded[RELEASE_CLAIM]++;
+        _observe();
+    }
+
     function warpTime(uint256 secs) external {
         selected[WARP]++;
         vm.warp(block.timestamp + bound(secs, 1, 3 days));
@@ -218,7 +245,13 @@ contract FundingHandler is Test {
     function invalidCall(uint256 seed, uint256 idSeed, address who) external {
         selected[INVALID_CALL]++;
         uint256 id = bound(idSeed, 0, t.campaignCount() + 2);
-        uint256 pick = seed % 8;
+        uint256 pick = seed % 10;
+        if (pick >= 8) {
+            _hostileRelease(pick == 8, seed, idSeed);
+            succeeded[INVALID_CALL]++;
+            _observe();
+            return;
+        }
         if (pick >= 6) {
             _hostileExit(pick == 6, seed, idSeed);
             succeeded[INVALID_CALL]++;
@@ -287,11 +320,108 @@ contract FundingHandler is Test {
         ghostTotalContributed += amount;
     }
 
+    function _claimTracked(uint256 id) internal {
+        Tributary.Campaign memory c = t.campaign(id);
+        uint256 before = t.owed(c.creator);
+        vm.prank(c.creator);
+        t.claimTranche(id);
+        uint256 paid = t.owed(c.creator) - before;
+        ghostCreatorPaid[id] += paid;
+        ghostOps[id]++;
+        if (t.campaign(id).tranchesClaimed == 1) ghostFirstClaim[id] = paid;
+    }
+
+    /// Anyone but the creator tries to request or claim. Success would be a bug: it sets a flag the invariants read.
+    function _hostileRelease(bool request, uint256 seed, uint256 idSeed) internal {
+        uint256 n = t.campaignCount();
+        if (n == 0) return;
+        uint256 id = 1 + (idSeed % n);
+        address creatorOfId = t.campaign(id).creator;
+        address who = _actor(seed);
+        if (who == creatorOfId) who = backers[seed % backers.length];
+        vm.prank(who);
+        if (request) {
+            try t.requestRelease(id) {
+                unauthorizedRelease = true;
+            } catch {}
+        } else {
+            try t.claimTranche(id) {
+                unauthorizedRelease = true;
+            } catch {}
+        }
+    }
+
+    /// An Active campaign whose backers have not all left, with a release pending or not as asked. Prepares one
+    /// if none exists, so the action always has something real to do.
+    function _ensureActive(bool wantPending, uint256 seed) internal returns (uint256 id) {
+        id = _pickActive(wantPending, seed);
+        if (id != 0) return id;
+        if (wantPending) {
+            id = _ensureActive(false, seed);
+            vm.prank(t.campaign(id).creator);
+            t.requestRelease(id);
+            return id;
+        }
+        // none without a pending release: clear one that is pending, then look again
+        uint256 pending = _pickActive(true, seed);
+        if (pending != 0) {
+            Tributary.Campaign memory c = t.campaign(pending);
+            if (block.timestamp < c.claimableAt) vm.warp(c.claimableAt);
+            _claimTracked(pending);
+            _observe();
+            id = _pickActive(false, seed);
+            if (id != 0) return id;
+        }
+        return _newActive(seed);
+    }
+
+    function _pickActive(bool pending, uint256 seed) internal view returns (uint256) {
+        uint256 n = t.campaignCount();
+        uint256 matches;
+        for (uint256 i = 1; i <= n; i++) {
+            if (_isActive(i, pending)) matches++;
+        }
+        if (matches == 0) return 0;
+        uint256 k = seed % matches;
+        for (uint256 i = 1; i <= n; i++) {
+            if (_isActive(i, pending)) {
+                if (k == 0) return i;
+                k--;
+            }
+        }
+        return 0;
+    }
+
+    function _isActive(uint256 id, bool pending) internal view returns (bool) {
+        Tributary.Campaign memory c = t.campaign(id);
+        return c.state == Tributary.State.Active && c.liveShares > 0 && c.releasePending == pending;
+    }
+
+    /// A campaign funded to its goal by three backers and finalized: Active. Three backers is exactly the history
+    /// threshold, so exits later decide whether the campaign still qualifies for credit.
+    function _newActive(uint256 seed) internal returns (uint256 id) {
+        id = _createNew(seed);
+        _openNew(id, seed);
+        uint256 goal = t.campaign(id).goal;
+        uint256 first = seed % backers.length;
+        uint256 third = goal / 3;
+        _contributeTracked(backers[first], id, third);
+        _contributeTracked(backers[(first + 1) % backers.length], id, third);
+        _contributeTracked(backers[(first + 2) % backers.length], id, goal - 2 * third);
+        t.finalize(id);
+        _observe();
+    }
+
+    function creatorCountTotal() external view returns (uint256) {
+        return creators.length;
+    }
+
     function _exitTracked(uint256 id, address backer) internal {
         uint256 before = t.owed(backer);
         vm.prank(backer);
         t.exit(id);
         ghostExitPaid[id] += t.owed(backer) - before;
+        ghostOps[id]++;
     }
 
     /// Tries to exit twice, or to exit as someone who may not. A wrongful success shows up in the tally.
@@ -315,7 +445,9 @@ contract FundingHandler is Test {
         }
         uint256 before = t.owed(who);
         vm.prank(who);
-        try t.exit(id) {} catch {}
+        try t.exit(id) {
+            ghostOps[id]++;
+        } catch {}
         ghostExitPaid[id] += t.owed(who) - before;
     }
 
@@ -480,7 +612,8 @@ contract FundingHandler is Test {
             uint8 was = lastState[i];
             bool ok = now_ == was || (was == 0 && now_ == 1) // None -> PendingReport
                 || (was == 1 && now_ == 2) // PendingReport -> Open
-                || (was == 2 && (now_ == 3 || now_ == 4)); // Open -> Failed or Active
+                || (was == 2 && (now_ == 3 || now_ == 4)) // Open -> Failed or Active
+                || (was == 4 && now_ == 5); // Active -> Completed
             if (!ok) illegalTransition = true;
             lastState[i] = now_;
         }
