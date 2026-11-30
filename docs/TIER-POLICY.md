@@ -18,7 +18,7 @@ else:
 
 ## History credit (TIER-6)
 A campaign counts as completed for history only when it reaches `Completed` with
-`raised >= historyMinRaised` and at least `historyMinBackers` distinct backers who contributed.
+at least `historyMinBackers` distinct backers still in (not exited) whose stakes together are at least `historyMinRaised`. Backers who left before the end do not count, so opening a campaign and letting friends contribute and exit earns nothing.
 Production defaults: 5 tUSD8 and 3 backers. Demo deployments may lower them down to the floors
 in SPEC section 4. `largestCompletedGoal` is the largest goal among credited campaigns.
 

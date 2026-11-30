@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """Mutation check: apply one deliberate bug at a time to src/Tributary.sol and require the tests to fail.
-Always restores the original file. Needs forge on PATH. Exit code 1 if any mutation is missed."""
+
+Stage 1 runs the fast unit and fuzz tests; only if they all pass does stage 2 run the (slow) invariant suite.
+The original file is also saved to .mutation_backup/ so that a killed run cannot leave a broken contract behind:
+the next start restores it first. Needs forge on PATH. Exit code 1 if any mutation is missed.
+
+  python3 scripts/mutation_check.py                 all mutations
+  python3 scripts/mutation_check.py --only C5       names starting with C5
+  python3 scripts/mutation_check.py --slice 0:7     a range of the (filtered) list, to run in pieces
+"""
 import os
 import pathlib
 import subprocess
@@ -77,47 +85,105 @@ MUTATIONS = [
     ("C4 payout never credited", "_credit(msg.sender, payout);", ""),
     ("C4 exit not locked against reentrancy", "function exit(uint256 id) external nonReentrant {", "function exit(uint256 id) external {"),
     ("C4 released lookup off by one", "return schedule(c.tier)[k - 1];", "return schedule(c.tier)[k];"),
+    # ---- C5
+    ("C5 anyone can request or claim", "if (msg.sender != c.creator) revert NotCreator();", ""),
+    ("C5 a second release can be requested while one is pending", "if (c.releasePending) revert ReleaseAlreadyPending();", ""),
+    ("C5 claim without a request", "if (!c.releasePending) revert NoReleasePending();", ""),
+    ("C5 challenge window boundary off by one", "if (block.timestamp < c.claimableAt) revert ReleaseWindowOpen();", "if (block.timestamp <= c.claimableAt) revert ReleaseWindowOpen();"),
+    ("C5 challenge window ignores the tier", "c.claimableAt = uint64(block.timestamp) + challengeWindow(c.tier);", "c.claimableAt = uint64(block.timestamp) + challengeLow;"),
+    ("C5 claim ignores exits during the window", "return (c.liveShares * (sch[k] - previous)) / BPS;", "return (c.raised * (sch[k] - previous)) / BPS;"),
+    ("C5 last tranche does not sweep the dust", "if (k == sch.length - 1) return c.locked;", "if (false) return c.locked;"),
+    ("C5 claim does not count the tranche", "c.tranchesClaimed += 1;", ""),
+    ("C5 claim does not reduce locked", "c.locked -= amount;", ""),
+    ("C5 claim never credited", "_credit(c.creator, amount);", ""),
+    ("C5 completion not recorded", "c.state = State.Completed;", ""),
+    ("C5 history credited without thresholds", "if (c.backerCount - c.exitCount >= historyMinBackers && c.liveShares >= historyMinRaised) {", "if (true) {"),
+    ("C5 history counts backers who already left", "if (c.backerCount - c.exitCount >= historyMinBackers && c.liveShares >= historyMinRaised) {", "if (c.backerCount >= historyMinBackers && c.liveShares >= historyMinRaised) {"),
+    ("C5 history forgets the largest goal", "if (c.goal > h.largestCompletedGoal) h.largestCompletedGoal = c.goal;", ""),
+    ("C5 history count not raised", "h.completed += 1;", ""),
+    ("C5 pending flag not cleared by a claim", "c.releasePending = false;", ""),
+    ("C5 requestRelease not locked against reentrancy", "function requestRelease(uint256 id) external nonReentrant {", "function requestRelease(uint256 id) external {"),
+    ("C5 claimTranche not locked against reentrancy", "function claimTranche(uint256 id) external nonReentrant {", "function claimTranche(uint256 id) external {"),
+    ("C5 release allowed with no backers left", "if (c.liveShares == 0) revert NothingToRelease();", ""),
+    ("C5 exits not counted", "c.exitCount += 1;", ""),
+    ("C5 release allowed in any state", "if (c.state != State.Active) revert WrongState();", ""),
 ]
 
 
 ENV = dict(os.environ, FOUNDRY_INVARIANT_RUNS="32", FOUNDRY_INVARIANT_DEPTH="64")
+BACKUP_DIR = ROOT / ".mutation_backup"
+BACKUP = BACKUP_DIR / "Tributary.sol"
 
 
-def tests_pass():
-    r = subprocess.run(["forge", "test", "--fail-fast"], cwd=ROOT, capture_output=True, text=True, env=ENV)
+def forge(args):
+    r = subprocess.run(["forge", "test", *args], cwd=ROOT, capture_output=True, text=True, env=ENV)
     out = r.stdout + r.stderr
     if "Compiler run failed" in out:
         return None
     return r.returncode == 0
 
 
+def outcome():
+    """'unit' or 'invariant' if the mutation was caught, 'missed' if every test passed, None on a compile error."""
+    unit = forge(["--fail-fast", "--no-match-contract", "InvariantTest"])
+    if unit is None:
+        return None
+    if not unit:
+        return "unit"
+    inv = forge(["--fail-fast", "--match-contract", "InvariantTest"])
+    if inv is None:
+        return None
+    return "missed" if inv else "invariant"
+
+
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__)
+    sys.exit(0)
+
+# a previous run that was killed may have left a mutated file: restore it before doing anything
+if BACKUP.exists():
+    SRC.write_text(BACKUP.read_text())
+    print("restored src/Tributary.sol from an interrupted earlier run")
+
 original = SRC.read_text()
+BACKUP_DIR.mkdir(exist_ok=True)
+BACKUP.write_text(original)
+
+only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
+selected = [m for m in MUTATIONS if m[0].startswith(only)]
+if "--slice" in sys.argv:
+    lo, hi = sys.argv[sys.argv.index("--slice") + 1].split(":")
+    selected = selected[int(lo or 0): int(hi) if hi else None]
+
 missed = []
-selected = MUTATIONS
 try:
-    base = tests_pass()
-    if base is not True:
+    if outcome() != "missed":
         print("Baseline tests do not pass; fix that before a mutation check.")
         sys.exit(2)
-    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
-    selected = [m for m in MUTATIONS if m[0].startswith(only)]
+    # note: outcome() returns "missed" when everything passes, which is the baseline we want
     for name, old, new in selected:
         if old not in original:
             print(f"ANCHOR MISSING  {name}: update scripts/mutation_check.py")
             missed.append(name)
             continue
         SRC.write_text(original.replace(old, new, 1))
-        res = tests_pass()
+        res = outcome()
         if res is None:
             print(f"COMPILE ERROR   {name}")
             missed.append(name)
-        elif res:
+        elif res == "missed":
             print(f"MISSED          {name}")
             missed.append(name)
         else:
-            print(f"caught          {name}")
+            print(f"caught ({res:9s}) {name}")
 finally:
     SRC.write_text(original)
+    if BACKUP.exists():
+        BACKUP.unlink()
+    try:
+        BACKUP_DIR.rmdir()
+    except OSError:
+        pass
 
 print(f"\n{len(selected) - len(missed)} of {len(selected)} mutations caught")
 sys.exit(1 if missed else 0)

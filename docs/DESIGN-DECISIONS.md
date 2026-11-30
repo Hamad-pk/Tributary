@@ -94,6 +94,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
 - **Alternatives:** no bond; slashing decided by a governor.
 - **Why:** skin in the game with no human judge.
 - **Bond range:** between 5% and 100% of the goal. A bond above the goal adds no safety and invites overflow edge cases.
+- **History credit (C5):** a completed campaign credits the creator only if enough backers are still in at the end with enough stake. Counting backers who stayed, not everyone who ever contributed, stops the cheap trick of contributing and exiting to look popular. It does not stop a determined creator using several addresses (documented limitation).
 - **Costs:** abandonment is judged only by inactivity. A creator who stays active but delivers
   nothing is only limited by exit rights.
 

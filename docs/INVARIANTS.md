@@ -32,3 +32,11 @@ exits took, live shares equal raised minus exited stakes (SAFE-1), and every liv
 can always exit, probed on a rolled-back snapshot after every step (SAFE-5). The handler cannot release tranches yet,
 so exit maths with released funds is covered by fuzz tests against a model of the C5 claim; the handler gains release
 actions in C5. The suite runs with `fail_on_revert = true`: a valid handler action that reverts is a handler bug.
+
+C5 adds: the creator is never paid more than the schedule allows plus dust, and the first release never exceeds 40% of
+what was raised (SAFE-3, TIER-5); what is locked always covers what the backers still in are owed, with at most one unit
+of dust per operation, however exits and releases interleave (ACC-2); only the creator ever requests or claims (AUTH-2);
+and a creator's history is exactly the completed campaigns that kept enough backers and stake to the end (TIER-6).
+Exit payouts are now exact only before any release and bounded afterwards (ACC-4). The handler requests and claims
+releases, tries to do so as non-creators, and builds three-backer campaigns so that both qualifying and non-qualifying
+completions are reachable. Bond exclusivity and abandonment arrive with C6.

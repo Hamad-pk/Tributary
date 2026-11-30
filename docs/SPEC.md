@@ -63,7 +63,7 @@ Boundary rules (each gets an exact-boundary test): `contribute` allowed while
 | P-8 | Report window | 24 hours | Auditor service has a day; after that fail-safe to High |
 | P-9 | Idle limit before abandonment | 30 days after the last finalize, request or claim | Generous; abandonment is a serious outcome |
 | P-10 | Baseline rules | see section 5 | Only on-chain facts, so anyone can recompute |
-| P-11 | History credit | a campaign counts as completed only if raised at least 5 tUSD8 with at least 3 distinct backers | Friction against trivial reputation farming; not a sybil defence |
+| P-11 | History credit | a campaign counts as completed only if, at completion, at least 3 distinct backers are still in with stakes totalling at least 5 tUSD8 | Friction against trivial reputation farming; not a sybil defence |
 | P-12 | Report validity | signed `expiry` at most 24 hours after `issuedAt` | Limits stale or replayed reports |
 
 **Demo deployments** pass compressed windows to the constructor, but the contract enforces floors
@@ -165,7 +165,7 @@ accepted but ignored by the max rule.
 | AUTH-3 | No role can move tokens except by crediting and then withdrawing from its own `owed` |
 | AUTH-4 | The governor can only rotate the auditor, after the timelock |
 | AUTH-5 | A creator cannot contribute to their own campaign (limitation: other addresses can) |
-| TIER-6 | A campaign earns history credit only with at least `historyMinRaised` raised and `historyMinBackers` distinct backers |
+| TIER-6 | A campaign earns history credit only if, when it completes, at least `historyMinBackers` distinct backers have not exited and their stakes together are at least `historyMinRaised` |
 | ACC-5 | Tokens sent directly to the contract are never credited to anyone |
 | ACC-6 | Every incoming transfer is checked by balance delta and the call reverts unless it equals the requested amount |
 | ACC-7 | `owed` is zeroed before any token transfer in `withdraw` |

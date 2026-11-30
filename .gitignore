@@ -25,3 +25,6 @@ spike-results/
 .DS_Store
 .idea/
 .vscode/
+
+# mutation check safety backup
+.mutation_backup/
