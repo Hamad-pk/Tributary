@@ -15,7 +15,7 @@ contract C3InvariantTest is Base {
         super.setUp();
         handler = new FundingHandler(t, token, auditorPk);
         targetContract(address(handler));
-        bytes4[] memory selectors = new bytes4[](13);
+        bytes4[] memory selectors = new bytes4[](15);
         selectors[0] = handler.create.selector;
         selectors[1] = handler.openWithReport.selector;
         selectors[2] = handler.openWithoutReport.selector;
@@ -29,6 +29,8 @@ contract C3InvariantTest is Base {
         selectors[10] = handler.exitBacker.selector;
         selectors[11] = handler.releaseRequest.selector;
         selectors[12] = handler.releaseClaim.selector;
+        selectors[13] = handler.abandonCampaign.selector;
+        selectors[14] = handler.reclaimBondAction.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
     }
 
@@ -38,7 +40,7 @@ contract C3InvariantTest is Base {
         uint256 n = t.campaignCount();
         for (uint256 i = 1; i <= n; i++) {
             Tributary.Campaign memory c = t.campaign(i);
-            liabilities += c.locked + c.bond;
+            liabilities += c.locked + c.bondHeld;
         }
         assertGe(token.balanceOf(address(t)), liabilities, "ACC-1: insolvent");
     }
@@ -49,7 +51,7 @@ contract C3InvariantTest is Base {
         uint256 n = t.campaignCount();
         for (uint256 i = 1; i <= n; i++) {
             Tributary.Campaign memory c = t.campaign(i);
-            held += c.locked + c.bond;
+            held += c.locked + c.bondHeld;
             assertEq(
                 c.raised, handler.ghostRaised(i), "ACC-5: raised differs from the independent tally"
             );
@@ -109,7 +111,7 @@ contract C3InvariantTest is Base {
         for (uint256 i = 1; i <= n; i++) {
             Tributary.Campaign memory c = t.campaign(i);
             bool finalized = c.state == Tributary.State.Active || c.state == Tributary.State.Failed
-                || c.state == Tributary.State.Completed;
+                || c.state == Tributary.State.Completed || c.state == Tributary.State.Abandoned;
             assertEq(
                 c.liveShares, finalized ? c.raised - _exitedSum(i) : 0, "SAFE-1: live shares wrong"
             );
@@ -117,6 +119,27 @@ contract C3InvariantTest is Base {
                 assertEq(c.raised, c.goal, "Active means the goal was met");
                 assertLt(
                     c.tranchesClaimed, t.schedule(c.tier).length, "Active means tranches are left"
+                );
+            }
+            if (finalized && c.liveShares == 0) {
+                assertEq(c.locked, 0, "everyone has left, so no refund dust may stay locked");
+                if (c.state == Tributary.State.Abandoned) {
+                    assertEq(c.bondHeld, 0, "and no bond may stay locked");
+                }
+            }
+            if (c.state == Tributary.State.Abandoned) {
+                assertEq(c.raised, c.goal, "Abandoned means the goal was met");
+                assertTrue(
+                    c.bondSettled, "an abandoned campaign's bond is committed to the backers"
+                );
+                assertGe(
+                    c.liveSharesAtAbandon, c.liveShares, "shares can only fall after abandonment"
+                );
+                assertFalse(c.releasePending, "abandonment cancels a pending release");
+                assertLt(
+                    c.tranchesClaimed,
+                    t.schedule(c.tier).length,
+                    "abandoned campaigns are unfinished"
                 );
             }
             if (c.state == Tributary.State.Completed) {
@@ -169,7 +192,9 @@ contract C3InvariantTest is Base {
         uint256 n = t.campaignCount();
         for (uint256 i = 1; i <= n; i++) {
             Tributary.State st = t.campaign(i).state;
-            if (st != Tributary.State.Failed && st != Tributary.State.Active) continue;
+            bool exitable = st == Tributary.State.Failed || st == Tributary.State.Active
+                || st == Tributary.State.Abandoned;
+            if (!exitable) continue;
             for (uint256 b = 0; b < handler.backerCountTotal(); b++) {
                 address backer = handler.backers(b);
                 if (t.contributions(i, backer) == 0 || t.exited(i, backer)) continue;
@@ -197,7 +222,9 @@ contract C3InvariantTest is Base {
         uint256 n = t.campaignCount();
         for (uint256 i = 1; i <= n; i++) {
             Tributary.Campaign memory c = t.campaign(i);
-            if (c.state != Tributary.State.Active) continue;
+            if (c.state != Tributary.State.Active && c.state != Tributary.State.Abandoned) {
+                continue;
+            }
             uint256 owedToLive = c.liveShares * (BPS - _cum(c));
             assertGe(c.locked * BPS, owedToLive, "ACC-2: under-locked");
             assertLe(
@@ -236,11 +263,13 @@ contract C3InvariantTest is Base {
         for (uint256 ci = 0; ci < handler.creatorCountTotal(); ci++) {
             address who = handler.creators(ci);
             uint32 expected;
+            uint32 expectedAbandoned;
             uint256 largest;
             for (uint256 i = 1; i <= n; i++) {
                 Tributary.Campaign memory c = t.campaign(i);
                 bool qualifies = c.backerCount - c.exitCount >= t.historyMinBackers()
                     && c.liveShares >= t.historyMinRaised();
+                if (c.creator == who && c.state == Tributary.State.Abandoned) expectedAbandoned++;
                 if (c.creator == who && c.state == Tributary.State.Completed && qualifies) {
                     expected++;
                     if (c.goal > largest) largest = c.goal;
@@ -249,8 +278,56 @@ contract C3InvariantTest is Base {
             Tributary.History memory h = t.history(who);
             assertEq(h.completed, expected, "TIER-6: wrong completed count");
             assertEq(h.largestCompletedGoal, largest, "TIER-6: wrong largest goal");
-            assertEq(h.abandoned, 0);
+            assertEq(h.abandoned, expectedAbandoned, "TIER-6: wrong abandoned count");
         }
+    }
+
+    // A bond is returned to the creator or distributed to backers, never both, and every unit of it is accounted
+    // for. (SAFE-4)
+    function invariant_SAFE4_aBondIsReturnedOrDistributedNeverBoth() public view {
+        uint256 n = t.campaignCount();
+        for (uint256 i = 1; i <= n; i++) {
+            Tributary.Campaign memory c = t.campaign(i);
+            uint256 returned = handler.ghostBondReturned(i);
+            uint256 shares = handler.ghostBondShares(i);
+            assertEq(
+                c.bondHeld + returned + shares,
+                c.bond,
+                "SAFE-4: the bond is not fully accounted for"
+            );
+            assertTrue(
+                returned == 0 || shares == 0, "SAFE-4: a bond was both returned and distributed"
+            );
+            if (c.state == Tributary.State.Abandoned) {
+                assertEq(returned, 0, "SAFE-4: abandoned bond returned");
+            }
+            if (returned > 0) {
+                assertTrue(c.bondSettled);
+                assertEq(c.bondHeld, 0);
+                assertTrue(c.state != Tributary.State.Abandoned);
+            }
+            if (!c.bondSettled) assertEq(c.bondHeld, c.bond, "an unsettled bond is untouched");
+        }
+    }
+
+    // Nothing is created or lost anywhere: for every campaign, what is still held plus everything credited out
+    // equals what was put in. (ACC-3)
+    function invariant_ACC3_everyTokenPutInIsHeldOrCreditedExactlyOnce() public view {
+        uint256 n = t.campaignCount();
+        for (uint256 i = 1; i <= n; i++) {
+            Tributary.Campaign memory c = t.campaign(i);
+            uint256 out = handler.ghostExitPaid(i) + handler.ghostCreatorPaid(i)
+                + handler.ghostBondReturned(i) + handler.ghostBondShares(i);
+            assertEq(
+                c.locked + c.bondHeld + out, c.raised + c.bond, "ACC-3: tokens were created or lost"
+            );
+        }
+    }
+
+    // Abandonment and bond reclaims happen only when their rules say so. (SAFE-6, SAFE-4, AUTH-2)
+    function invariant_SAFE6_noAbandonmentOrBondReclaimOutsideItsRules() public view {
+        assertFalse(handler.illegalAbandon(), "a campaign was abandoned outside the rules");
+        assertFalse(handler.illegalReclaim(), "a bond was reclaimed outside the rules");
     }
 
     function _cum(Tributary.Campaign memory c) internal view returns (uint256) {
@@ -277,7 +354,9 @@ contract C3InvariantTest is Base {
         handler.exitBacker(15, 16);
         handler.releaseRequest(17);
         handler.releaseClaim(18);
-        for (uint256 i = 0; i < 13; i++) {
+        handler.abandonCampaign(19);
+        handler.reclaimBondAction(20);
+        for (uint256 i = 0; i < 15; i++) {
             assertEq(handler.succeeded(i), 1, "an action could not run from a cold start");
         }
         handler.assertNotVacuous();

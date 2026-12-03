@@ -27,7 +27,7 @@ interface IERC3009 {
 /// @notice Crowdfunding in tUSD8 with risk-tiered, exit-protected release.
 /// @dev Increments so far: C1 (parameters, baseline tier, createCampaign with bond), C2 (auditor report,
 ///      fallback opening), C3 (contributions, finalize, owed ledger, withdraw), C4 (exits and refunds) and
-///      C5 (tranche release). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
+///      C5 (tranche release) and C6 (abandonment, bond return and distribution). See docs/SPEC.md, docs/TIER-POLICY.md, docs/AUDITOR-SPEC.md and docs/function-cards/.
 ///      Shanghai-only: no transient storage, no MCOPY. No proxy, no pause, no owner over funds.
 contract Tributary {
     /*//////////////////////////////////////////////////////////////
@@ -114,6 +114,9 @@ contract Tributary {
         bool releasePending; // the creator has requested a release and is waiting out the challenge window
         uint64 claimableAt; // when the pending release may be claimed
         uint32 exitCount; // backers who have exited
+        uint256 bondHeld; // bond tokens still held for this campaign (returned or distributed, never both)
+        uint256 liveSharesAtAbandon; // backers' shares when the campaign was abandoned (fixes the bond split)
+        bool bondSettled; // true once the bond was returned to the creator or put up for distribution
     }
 
     struct History {
@@ -224,6 +227,9 @@ contract Tributary {
     event Exited(uint256 indexed id, address indexed backer, uint256 shares, uint256 payout);
     event ReleaseRequested(uint256 indexed id, uint256 trancheNumber, uint64 claimableAt);
     event TrancheClaimed(uint256 indexed id, uint256 trancheNumber, uint256 amount, bool completed);
+    event CampaignAbandoned(uint256 indexed id, uint256 liveShares, uint256 bondPool);
+    event BondShareCredited(uint256 indexed id, address indexed backer, uint256 amount);
+    event BondReclaimed(uint256 indexed id, uint256 amount);
 
     error Reentrancy();
     error FundingClosed();
@@ -240,6 +246,10 @@ contract Tributary {
     error NoReleasePending();
     error ReleaseWindowOpen();
     error NothingToRelease();
+    error NotIdleLongEnough();
+    error NoBackersLeft();
+    error BondNotReclaimable();
+    error BondAlreadySettled();
     error ZeroAuditor();
     error UnknownCampaign();
     error WrongState();
@@ -301,6 +311,8 @@ contract Tributary {
         if (p.challengeMedium < p.challengeLow || p.challengeHigh < p.challengeMedium) {
             revert InvalidParameterRange("challengeWindows");
         }
+        // A creator who requests promptly must be able to claim before anyone can abandon them.
+        if (p.idleLimit <= p.challengeHigh) revert InvalidParameterRange("idleLimit");
 
         token = token_;
         auditor = auditor_;
@@ -374,7 +386,10 @@ contract Tributary {
             tranchesClaimed: 0,
             releasePending: false,
             claimableAt: 0,
-            exitCount: 0
+            exitCount: 0,
+            bondHeld: bond,
+            liveSharesAtAbandon: 0,
+            bondSettled: false
         });
 
         _pull(msg.sender, bond);
@@ -487,14 +502,16 @@ contract Tributary {
                            C4: EXITS AND REFUNDS
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice Leave a Failed or Active campaign and take your share of what is still locked.
+    /// @notice Leave a Failed, Active or Abandoned campaign and take your share of what is still locked.
     /// @dev Payout = contribution * (10000 - released bps) / 10000, rounded down. A failed campaign has released
-    ///      nothing, so the refund is 100%. The last backer out also takes the rounding dust. The payout is
-    ///      credited to the pull ledger; no token moves here (D-2). One exit per backer (ACC-4).
+    ///      nothing, so the refund is 100%. The last backer out also takes the rounding dust. In an Abandoned
+    ///      campaign each backer also receives a share of the creator's bond, proportional to their stake when the
+    ///      campaign was abandoned. Everything is credited to the pull ledger; no token moves here (D-2).
+    ///      One exit per backer (ACC-4).
     function exit(uint256 id) external nonReentrant {
         Campaign storage c = _campaigns[id];
         if (c.state == State.None) revert UnknownCampaign();
-        if (c.state != State.Failed && c.state != State.Active) revert WrongState();
+        if (!_exitable(c.state)) revert WrongState();
         uint256 shares = contributions[id][msg.sender];
         if (shares == 0) revert NotABacker();
         if (exited[id][msg.sender]) revert AlreadyExited();
@@ -505,13 +522,23 @@ contract Tributary {
         } else {
             payout = (shares * (BPS - _released(c))) / BPS;
         }
+        uint256 bondShare;
+        if (c.state == State.Abandoned) {
+            if (shares == c.liveShares) {
+                bondShare = c.bondHeld;
+            } else {
+                bondShare = (shares * c.bond) / c.liveSharesAtAbandon;
+            }
+        }
 
         exited[id][msg.sender] = true;
         c.liveShares -= shares;
         c.exitCount += 1;
         c.locked -= payout;
-        _credit(msg.sender, payout);
+        c.bondHeld -= bondShare;
+        _credit(msg.sender, payout + bondShare);
         emit Exited(id, msg.sender, shares, payout);
+        if (bondShare > 0) emit BondShareCredited(id, msg.sender, bondShare);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -556,6 +583,48 @@ contract Tributary {
     /// @notice What the creator would receive if the next tranche were claimed right now.
     function nextRelease(uint256 id) external view returns (uint256) {
         return _nextAmount(_campaigns[id]);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                         C6: ABANDONMENT AND THE BOND
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice Anyone can declare an Active campaign abandoned once its creator has been idle for too long.
+    /// @dev "Idle" means no finalize, request or claim for more than `idleLimit`. The bond then goes to the backers
+    ///      still in (they collect their shares when they exit), the creator's record shows an abandonment, and
+    ///      the bond can never be returned to the creator (SAFE-4).
+    function markAbandoned(uint256 id) external nonReentrant {
+        Campaign storage c = _campaigns[id];
+        if (c.state == State.None) revert UnknownCampaign();
+        if (c.state != State.Active) revert WrongState();
+        if (block.timestamp <= uint256(c.lastProgressAt) + idleLimit) revert NotIdleLongEnough();
+        if (c.liveShares == 0) revert NoBackersLeft();
+
+        c.state = State.Abandoned;
+        c.liveSharesAtAbandon = c.liveShares;
+        c.bondSettled = true;
+        c.releasePending = false;
+        c.claimableAt = 0;
+        _history[c.creator].abandoned += 1;
+        emit CampaignAbandoned(id, c.liveShares, c.bondHeld);
+    }
+
+    /// @notice The creator takes their bond back when the campaign completed, failed, or no backer is left.
+    /// @dev Never possible for an Abandoned campaign, and only once: a bond is returned or distributed, never both.
+    function reclaimBond(uint256 id) external nonReentrant {
+        Campaign storage c = _campaigns[id];
+        if (c.state == State.None) revert UnknownCampaign();
+        if (c.creator != msg.sender) revert NotCreator();
+        bool noBackersLeft = c.state == State.Active && c.liveShares == 0;
+        bool reclaimable = c.state == State.Completed || c.state == State.Failed || noBackersLeft;
+        if (!reclaimable) revert BondNotReclaimable();
+        if (c.bondSettled) revert BondAlreadySettled();
+
+        c.bondSettled = true;
+        uint256 amount = c.bondHeld;
+        c.bondHeld = 0;
+        _credit(c.creator, amount);
+        emit BondReclaimed(id, amount);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -715,6 +784,10 @@ contract Tributary {
             h.completed += 1;
             if (c.goal > h.largestCompletedGoal) h.largestCompletedGoal = c.goal;
         }
+    }
+
+    function _exitable(State st) private pure returns (bool) {
+        return st == State.Failed || st == State.Active || st == State.Abandoned;
     }
 
     /// @dev Cumulative basis points of each backer's contribution already released to the creator.

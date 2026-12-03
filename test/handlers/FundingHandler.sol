@@ -11,7 +11,7 @@ import {MockTUSD8} from "../mocks/MockTUSD8.sol";
 ///      the first step. Every action counts how often it was selected and how often it really did its work;
 ///      `assertNotVacuous` fails a run in which an action was selected but never succeeded.
 contract FundingHandler is Test {
-    uint256 internal constant N_ACTIONS = 13;
+    uint256 internal constant N_ACTIONS = 15;
     // action ids
     uint256 internal constant CREATE = 0;
     uint256 internal constant OPEN_REPORT = 1;
@@ -26,6 +26,8 @@ contract FundingHandler is Test {
     uint256 internal constant EXIT = 10;
     uint256 internal constant RELEASE_REQUEST = 11;
     uint256 internal constant RELEASE_CLAIM = 12;
+    uint256 internal constant ABANDON = 13;
+    uint256 internal constant RECLAIM = 14;
 
     TributaryHarness public t;
     MockTUSD8 public token;
@@ -46,12 +48,16 @@ contract FundingHandler is Test {
     mapping(uint256 => uint256) public ghostCreatorPaid; // tokens credited to the creator by claims, per campaign
     mapping(uint256 => uint256) public ghostFirstClaim; // size of the creator's first claim, per campaign
     mapping(uint256 => uint256) public ghostOps; // successful exits plus claims, per campaign (bounds the dust)
+    mapping(uint256 => uint256) public ghostBondShares; // bond tokens credited to backers of an abandoned campaign
+    mapping(uint256 => uint256) public ghostBondReturned; // bond tokens credited back to the creator
+    bool public illegalAbandon; // set if a campaign was abandoned when it should not have been possible
+    bool public illegalReclaim; // set if a bond was reclaimed when it should not have been possible
     bool public unauthorizedRelease; // set if anyone but the creator ever managed to request or claim
     mapping(uint256 => uint8) internal lastState;
     bool public illegalTransition;
 
-    uint256[13] public selected;
-    uint256[13] public succeeded;
+    uint256[15] public selected;
+    uint256[15] public succeeded;
     uint256 internal nonce;
 
     constructor(TributaryHarness t_, MockTUSD8 token_, uint256 auditorPk_) {
@@ -233,6 +239,35 @@ contract FundingHandler is Test {
         _observe();
     }
 
+    /// Someone marks an idle campaign abandoned (idling it first, by letting time pass, if needed).
+    function abandonCampaign(uint256 idSeed) external {
+        selected[ABANDON]++;
+        uint256 id = _pickActive(false, idSeed);
+        if (id == 0) id = _pickActive(true, idSeed);
+        if (id == 0) id = _newActive(idSeed);
+        Tributary.Campaign memory c = t.campaign(id);
+        uint256 idleEnd = uint256(c.lastProgressAt) + t.idleLimit();
+        if (block.timestamp <= idleEnd) vm.warp(idleEnd + 1);
+        vm.prank(address(uint160(uint256(keccak256(abi.encode("anyone", idSeed))))));
+        t.markAbandoned(id);
+        succeeded[ABANDON]++;
+        _observe();
+    }
+
+    /// The creator takes a bond back from a campaign that allows it (building a failed one if none exists).
+    function reclaimBondAction(uint256 idSeed) external {
+        selected[RECLAIM]++;
+        uint256 id = _pickReclaimable(idSeed);
+        if (id == 0) id = _newFailed(idSeed);
+        address creatorOfId = t.campaign(id).creator;
+        uint256 before = t.owed(creatorOfId);
+        vm.prank(creatorOfId);
+        t.reclaimBond(id);
+        ghostBondReturned[id] += t.owed(creatorOfId) - before;
+        succeeded[RECLAIM]++;
+        _observe();
+    }
+
     function warpTime(uint256 secs) external {
         selected[WARP]++;
         vm.warp(block.timestamp + bound(secs, 1, 3 days));
@@ -245,7 +280,14 @@ contract FundingHandler is Test {
     function invalidCall(uint256 seed, uint256 idSeed, address who) external {
         selected[INVALID_CALL]++;
         uint256 id = bound(idSeed, 0, t.campaignCount() + 2);
-        uint256 pick = seed % 10;
+        uint256 pick = seed % 12;
+        if (pick >= 10) {
+            if (pick == 10) _hostileAbandon(seed, idSeed);
+            else _hostileReclaim(seed, idSeed);
+            succeeded[INVALID_CALL]++;
+            _observe();
+            return;
+        }
         if (pick >= 8) {
             _hostileRelease(pick == 8, seed, idSeed);
             succeeded[INVALID_CALL]++;
@@ -412,15 +454,106 @@ contract FundingHandler is Test {
         _observe();
     }
 
+    function _eligibleReclaim(uint256 id) internal view returns (bool) {
+        Tributary.Campaign memory c = t.campaign(id);
+        bool noBackers = c.state == Tributary.State.Active && c.liveShares == 0;
+        return (c.state == Tributary.State.Completed
+                || c.state == Tributary.State.Failed
+                || noBackers) && !c.bondSettled;
+    }
+
+    function _pickReclaimable(uint256 seed) internal view returns (uint256) {
+        uint256 n = t.campaignCount();
+        uint256 matches;
+        for (uint256 i = 1; i <= n; i++) {
+            if (_eligibleReclaim(i)) matches++;
+        }
+        if (matches == 0) return 0;
+        uint256 k = seed % matches;
+        for (uint256 i = 1; i <= n; i++) {
+            if (_eligibleReclaim(i)) {
+                if (k == 0) return i;
+                k--;
+            }
+        }
+        return 0;
+    }
+
+    /// A campaign that failed to reach its goal: Failed, bond not yet returned.
+    function _newFailed(uint256 seed) internal returns (uint256 id) {
+        id = _createNew(seed);
+        _openNew(id, seed);
+        _contributeTracked(backers[seed % backers.length], id, t.minContribution());
+        Tributary.Campaign memory c = t.campaign(id);
+        if (block.timestamp < c.deadline) vm.warp(c.deadline);
+        t.finalize(id);
+        _observe();
+    }
+
+    /// Anyone tries to abandon a campaign. Success when the rules do not allow it sets a flag the invariants read.
+    function _hostileAbandon(uint256 seed, uint256 idSeed) internal {
+        uint256 n = t.campaignCount();
+        if (n == 0) return;
+        uint256 id = 1 + (idSeed % n);
+        // aim at the dangerous case: an Active campaign, whether or not it has been idle long enough
+        for (uint256 j = 0; j < n; j++) {
+            uint256 cand = 1 + (((idSeed % n) + j) % n);
+            if (t.campaign(cand).state == Tributary.State.Active) {
+                id = cand;
+                break;
+            }
+        }
+        Tributary.Campaign memory c = t.campaign(id);
+        bool eligible = c.state == Tributary.State.Active && c.liveShares > 0
+            && block.timestamp > uint256(c.lastProgressAt) + t.idleLimit();
+        vm.prank(_actor(seed));
+        try t.markAbandoned(id) {
+            if (!eligible) illegalAbandon = true;
+        } catch {}
+    }
+
+    /// Anyone, or the creator at the wrong time, tries to reclaim a bond.
+    function _hostileReclaim(uint256 seed, uint256 idSeed) internal {
+        uint256 n = t.campaignCount();
+        if (n == 0) return;
+        uint256 id = 1 + (idSeed % n);
+        // aim at the dangerous case: a bond that is still held and must not be reclaimable yet
+        for (uint256 j = 0; j < n; j++) {
+            uint256 cand = 1 + (((idSeed % n) + j) % n);
+            if (!t.campaign(cand).bondSettled && !_eligibleReclaim(cand)) {
+                id = cand;
+                break;
+            }
+        }
+        address creatorOfId = t.campaign(id).creator;
+        address who = seed % 4 != 0 ? creatorOfId : _actor(seed);
+        bool eligible = who == creatorOfId && _eligibleReclaim(id);
+        uint256 before = t.owed(creatorOfId);
+        vm.prank(who);
+        try t.reclaimBond(id) {
+            if (!eligible) illegalReclaim = true;
+            ghostBondReturned[id] += t.owed(creatorOfId) - before;
+        } catch {}
+    }
+
     function creatorCountTotal() external view returns (uint256) {
         return creators.length;
     }
 
     function _exitTracked(uint256 id, address backer) internal {
-        uint256 before = t.owed(backer);
+        uint256 owedBefore = t.owed(backer);
+        uint256 bondBefore = t.campaign(id).bondHeld;
         vm.prank(backer);
         t.exit(id);
-        ghostExitPaid[id] += t.owed(backer) - before;
+        _recordExit(id, backer, owedBefore, bondBefore);
+    }
+
+    /// Splits what an exit credited into the refund part and the bond share, using the bond left in the campaign.
+    function _recordExit(uint256 id, address who, uint256 owedBefore, uint256 bondBefore) internal {
+        uint256 credited = t.owed(who) - owedBefore;
+        uint256 bondShare = bondBefore - t.campaign(id).bondHeld;
+        ghostExitPaid[id] += credited - bondShare;
+        ghostBondShares[id] += bondShare;
         ghostOps[id]++;
     }
 
@@ -443,12 +576,12 @@ contract FundingHandler is Test {
         } else {
             who = _actor(seed);
         }
-        uint256 before = t.owed(who);
+        uint256 owedBefore = t.owed(who);
+        uint256 bondBefore = t.campaign(id).bondHeld;
         vm.prank(who);
         try t.exit(id) {
-            ghostOps[id]++;
+            _recordExit(id, who, owedBefore, bondBefore);
         } catch {}
-        ghostExitPaid[id] += t.owed(who) - before;
     }
 
     /// A finalized campaign (Failed or Active) with two contributors, built from scratch.
@@ -613,7 +746,7 @@ contract FundingHandler is Test {
             bool ok = now_ == was || (was == 0 && now_ == 1) // None -> PendingReport
                 || (was == 1 && now_ == 2) // PendingReport -> Open
                 || (was == 2 && (now_ == 3 || now_ == 4)) // Open -> Failed or Active
-                || (was == 4 && now_ == 5); // Active -> Completed
+                || (was == 4 && (now_ == 5 || now_ == 6)); // Active -> Completed or Abandoned
             if (!ok) illegalTransition = true;
             lastState[i] = now_;
         }

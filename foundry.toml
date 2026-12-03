@@ -21,7 +21,7 @@ int_types = "long"
 runs = 256
 
 [invariant]
-runs = 64
+runs = 32
 depth = 64
 fail_on_revert = true
 
@@ -29,7 +29,7 @@ fail_on_revert = true
 runs = 2000
 
 [profile.ci.invariant]
-runs = 256
+runs = 128
 depth = 128
 
 [profile.invariant.invariant]

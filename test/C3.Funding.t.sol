@@ -527,8 +527,8 @@ contract C3Test is Base {
     }
 
     function test_THR10_everyStateChangingFunctionIsLockedDuringATokenCall() public {
-        bytes[9] memory attacks;
-        for (uint256 i = 0; i < 9; i++) {
+        bytes[11] memory attacks;
+        for (uint256 i = 0; i < 11; i++) {
             HookToken h = _useHookToken();
             uint256 id = openCampaign(G);
             Tributary.Report memory r = reportFor(id, 2);
@@ -541,6 +541,8 @@ contract C3Test is Base {
             attacks[6] = abi.encodeCall(t.exit, (id));
             attacks[7] = abi.encodeCall(t.requestRelease, (id));
             attacks[8] = abi.encodeCall(t.claimTranche, (id));
+            attacks[9] = abi.encodeCall(t.markAbandoned, (id));
+            attacks[10] = abi.encodeCall(t.reclaimBond, (id));
             h.arm(address(t), attacks[i]);
             // contribute the full goal so that finalize would genuinely succeed if it were not locked
             vm.prank(alice);

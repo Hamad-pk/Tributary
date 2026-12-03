@@ -23,13 +23,15 @@ Locally tested only, not deployed anywhere:
 - **C5:** tranche release. The creator requests a release, backers get a challenge window (2, 4 or 7 days by tier) in
   which they can exit, then the creator claims an amount computed from the backers still in. The first release is
   never more than 40%. Completing a campaign credits the creator's history only if enough backers stayed to the end.
+- **C6:** abandonment and the bond. After a long silence anyone can mark a campaign abandoned: the creator's record
+  shows it, and the creator's bond is split among the backers still in, who collect it when they exit. A bond is
+  returned to the creator (completed or failed campaigns, or when nobody is left) or distributed, never both.
 
-175 Foundry tests including fuzz tests and random-sequence invariant tests, and a mutation check where 84
+200 Foundry tests including fuzz tests and random-sequence invariant tests, and a mutation check where 103
 deliberate bugs were all caught (see [TESTING.md](TESTING.md)).
 
 ## Unfinished
-Abandonment and the bond's fate (C6), auditor rotation (C7), the auditor service, the frontend and deployment to
-Aevum. Until C6, a creator who stops responding is not penalised (backers can still exit) and no bond is returnable.
+Auditor rotation (C7), the auditor service, the frontend and deployment to Aevum.
 See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Lineage note
