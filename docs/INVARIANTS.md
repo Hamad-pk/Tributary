@@ -40,3 +40,11 @@ and a creator's history is exactly the completed campaigns that kept enough back
 Exit payouts are now exact only before any release and bounded afterwards (ACC-4). The handler requests and claims
 releases, tries to do so as non-creators, and builds three-backer campaigns so that both qualifying and non-qualifying
 completions are reachable. Bond exclusivity and abandonment arrive with C6.
+
+C6 adds: a bond is returned to the creator or distributed to backers, never both, and every unit of it is accounted for
+(SAFE-4); for every campaign, what is still held plus everything credited out equals what was put in, stakes plus bond,
+exactly (ACC-3); once everyone has left, no refund dust and no bond stays locked; abandonment and bond reclaims happen
+only when their rules allow them, with illegal attempts tried by the handler as ordinary and hostile callers (SAFE-6,
+SAFE-4, AUTH-2); a creator's abandoned count equals the number of their abandoned campaigns (TIER-6); and live backers
+of abandoned campaigns can always exit (SAFE-5). The suite alone does not always notice stranded bond dust at its
+default size; a unit test covers it.

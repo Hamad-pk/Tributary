@@ -8,9 +8,11 @@ the next start restores it first. Needs forge on PATH. Exit code 1 if any mutati
   python3 scripts/mutation_check.py                 all mutations
   python3 scripts/mutation_check.py --only C5       names starting with C5
   python3 scripts/mutation_check.py --slice 0:7     a range of the (filtered) list, to run in pieces
+  python3 scripts/mutation_check.py --no-baseline   skip the up-front full test run (use when you just ran it)
 """
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 
@@ -81,8 +83,8 @@ MUTATIONS = [
     ("C4 live shares not reduced by an exit", "c.liveShares -= shares;", ""),
     ("C4 locked not reduced by an exit", "c.locked -= payout;", ""),
     ("C4 exit not recorded", "exited[id][msg.sender] = true;", ""),
-    ("C4 exit allowed in any funded state", "if (c.state != State.Failed && c.state != State.Active) revert WrongState();", "if (c.state == State.PendingReport) revert WrongState();"),
-    ("C4 payout never credited", "_credit(msg.sender, payout);", ""),
+    ("C4 exit allowed in any funded state", "if (!_exitable(c.state)) revert WrongState();", "if (c.state == State.PendingReport) revert WrongState();"),
+    ("C4 payout never credited", "_credit(msg.sender, payout + bondShare);", ""),
     ("C4 exit not locked against reentrancy", "function exit(uint256 id) external nonReentrant {", "function exit(uint256 id) external {"),
     ("C4 released lookup off by one", "return schedule(c.tier)[k - 1];", "return schedule(c.tier)[k];"),
     # ---- C5
@@ -107,6 +109,26 @@ MUTATIONS = [
     ("C5 release allowed with no backers left", "if (c.liveShares == 0) revert NothingToRelease();", ""),
     ("C5 exits not counted", "c.exitCount += 1;", ""),
     ("C5 release allowed in any state", "if (c.state != State.Active) revert WrongState();", ""),
+    # ---- C6
+    ("C6 abandonment boundary off by one", "if (block.timestamp <= uint256(c.lastProgressAt) + idleLimit) revert NotIdleLongEnough();", "if (block.timestamp < uint256(c.lastProgressAt) + idleLimit) revert NotIdleLongEnough();"),
+    ("C6 abandonment needs no idle time", "if (block.timestamp <= uint256(c.lastProgressAt) + idleLimit) revert NotIdleLongEnough();", ""),
+    ("C6 campaign with no backers can be abandoned", "if (c.liveShares == 0) revert NoBackersLeft();", ""),
+    ("C6 abandonment does not fix the shares", "c.liveSharesAtAbandon = c.liveShares;", ""),
+    ("C6 abandonment not recorded in the creator's history", "_history[c.creator].abandoned += 1;", ""),
+    ("C6 bond may be reclaimed in any state", "if (!reclaimable) revert BondNotReclaimable();", ""),
+    ("C6 bond may be reclaimed from a campaign with backers still in", "bool noBackersLeft = c.state == State.Active && c.liveShares == 0;", "bool noBackersLeft = c.state == State.Active;"),
+    ("C6 bond may be reclaimed twice", "if (c.bondSettled) revert BondAlreadySettled();", ""),
+    ("C6 anyone can reclaim the bond", "if (c.creator != msg.sender) revert NotCreator();", ""),
+    ("C6 reclaim does not empty the bond", "c.bondHeld = 0;", ""),
+    ("C6 bond never distributed to backers", "if (c.state == State.Abandoned) {", "if (false) {"),
+    ("C6 bond split uses the wrong denominator", "bondShare = (shares * c.bond) / c.liveSharesAtAbandon;", "bondShare = (shares * c.bond) / c.liveShares;"),
+    ("C6 last backer does not take the bond dust", "bondShare = c.bondHeld;", "bondShare = (shares * c.bond) / c.liveSharesAtAbandon;"),
+    ("C6 bond share not deducted from the bond held", "c.bondHeld -= bondShare;", ""),
+    ("C6 bond share never credited", "_credit(msg.sender, payout + bondShare);", "_credit(msg.sender, payout);"),
+    ("C6 no exit from an abandoned campaign", "return st == State.Failed || st == State.Active || st == State.Abandoned;", "return st == State.Failed || st == State.Active;"),
+    ("C6 markAbandoned not locked against reentrancy", "function markAbandoned(uint256 id) external nonReentrant {", "function markAbandoned(uint256 id) external {"),
+    ("C6 reclaimBond not locked against reentrancy", "function reclaimBond(uint256 id) external nonReentrant {", "function reclaimBond(uint256 id) external {"),
+    ("C6 idle limit may be shorter than a challenge window", 'if (p.idleLimit <= p.challengeHigh) revert InvalidParameterRange("idleLimit");', ""),
 ]
 
 
@@ -140,6 +162,9 @@ if "--help" in sys.argv or "-h" in sys.argv:
     print(__doc__)
     sys.exit(0)
 
+# `timeout` and Ctrl-C send SIGTERM/SIGINT: turn them into a normal exit so the cleanup below always runs
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
 # a previous run that was killed may have left a mutated file: restore it before doing anything
 if BACKUP.exists():
     SRC.write_text(BACKUP.read_text())
@@ -157,7 +182,7 @@ if "--slice" in sys.argv:
 
 missed = []
 try:
-    if outcome() != "missed":
+    if "--no-baseline" not in sys.argv and outcome() != "missed":
         print("Baseline tests do not pass; fix that before a mutation check.")
         sys.exit(2)
     # note: outcome() returns "missed" when everything passes, which is the baseline we want

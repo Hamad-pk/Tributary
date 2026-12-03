@@ -76,6 +76,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
   deployment cannot be made unsafe by setting zero. Production defaults are in SPEC section 4.
 - **Why:** a four-scene demo cannot wait days; floors keep the rules meaningful.
 - **Evidence:** about 1.01 s block time (C01).
+- **Idle limit versus challenge windows (found in C6):** the idle limit must be strictly longer than the longest challenge window, enforced in the constructor, so a creator who requests promptly can never be abandoned while waiting out the window.
 
 ## D-7 Share-based accounting with integer floors and strict receipt checks
 - **Decision:** accounting as in SPEC section 6: each backer holds shares equal to their
@@ -95,6 +96,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
 - **Why:** skin in the game with no human judge.
 - **Bond range:** between 5% and 100% of the goal. A bond above the goal adds no safety and invites overflow edge cases.
 - **History credit (C5):** a completed campaign credits the creator only if enough backers are still in at the end with enough stake. Counting backers who stayed, not everyone who ever contributed, stops the cheap trick of contributing and exiting to look popular. It does not stop a determined creator using several addresses (documented limitation).
+- **Implemented in C6:** abandonment is permissionless and clock-based; the bond is split by stake among the backers who are still in at that moment, with the last backer out taking the remainder; it can never also be returned to the creator, and a campaign whose bond was returned can never be abandoned.
 - **Costs:** abandonment is judged only by inactivity. A creator who stays active but delivers
   nothing is only limited by exit rights.
 

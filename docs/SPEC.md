@@ -61,7 +61,7 @@ Boundary rules (each gets an exact-boundary test): `contribute` allowed while
 | P-6 | Minimum contribution | 0.01 tUSD8 (10,000 units, 6 decimals) | Blocks dust spam |
 | P-7 | Funding duration bounds | 1 to 60 days | Normal crowdfunding range |
 | P-8 | Report window | 24 hours | Auditor service has a day; after that fail-safe to High |
-| P-9 | Idle limit before abandonment | 30 days after the last finalize, request or claim | Generous; abandonment is a serious outcome |
+| P-9 | Idle limit before abandonment | 30 days after the last finalize, request or claim | Generous; abandonment is a serious outcome. The constructor requires it to exceed the longest challenge window, so a creator who requests promptly can always claim before anyone can abandon them |
 | P-10 | Baseline rules | see section 5 | Only on-chain facts, so anyone can recompute |
 | P-11 | History credit | a campaign counts as completed only if, at completion, at least 3 distinct backers are still in with stakes totalling at least 5 tUSD8 | Friction against trivial reputation farming; not a sybil defence |
 | P-12 | Report validity | signed `expiry` at most 24 hours after `issuedAt` | Limits stale or replayed reports |
