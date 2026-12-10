@@ -154,6 +154,12 @@ contract Tributary {
     uint64 internal constant FLOOR_WINDOW = 30;
     uint64 internal constant FLOOR_DURATION = 60;
     uint64 internal constant FLOOR_IDLE = 120;
+
+    // Product ceilings aligned with SPEC P-7 to P-9.
+    uint64 internal constant MAX_REPORT_WINDOW = 1 days;
+    uint64 internal constant MAX_CAMPAIGN_DURATION = 60 days;
+    uint64 internal constant MAX_IDLE_LIMIT = 30 days;
+    uint64 internal constant MAX_CHALLENGE_WINDOW = 7 days;
     uint256 internal constant FLOOR_GOAL = 100_000; // 0.1 tUSD8
     uint256 internal constant FLOOR_HISTORY_RAISED = 100_000; // 0.1 tUSD8
     uint32 internal constant FLOOR_HISTORY_BACKERS = 2;
@@ -266,6 +272,8 @@ contract Tributary {
     error InvalidSigner();
     error TokenHasNoCode();
     error ParameterBelowFloor(bytes32 name);
+    error ParameterAboveCeiling(bytes32 name);
+    error TimestampOutOfRange();
     error InvalidParameterRange(bytes32 name);
     error GoalOutOfBounds();
     error DurationOutOfBounds();
@@ -299,6 +307,25 @@ contract Tributary {
         }
         if (p.historyMinBackers < FLOOR_HISTORY_BACKERS) {
             revert ParameterBelowFloor("historyMinBackers");
+        }
+
+        // Upper bounds keep deployment windows practical and prevent excessive deadlines.
+        if (p.reportWindow > MAX_REPORT_WINDOW) revert ParameterAboveCeiling("reportWindow");
+        if (p.minDuration > MAX_CAMPAIGN_DURATION) {
+            revert ParameterAboveCeiling("minDuration");
+        }
+        if (p.maxDuration > MAX_CAMPAIGN_DURATION) {
+            revert ParameterAboveCeiling("maxDuration");
+        }
+        if (p.idleLimit > MAX_IDLE_LIMIT) revert ParameterAboveCeiling("idleLimit");
+        if (p.challengeLow > MAX_CHALLENGE_WINDOW) {
+            revert ParameterAboveCeiling("challengeLow");
+        }
+        if (p.challengeMedium > MAX_CHALLENGE_WINDOW) {
+            revert ParameterAboveCeiling("challengeMedium");
+        }
+        if (p.challengeHigh > MAX_CHALLENGE_WINDOW) {
+            revert ParameterAboveCeiling("challengeHigh");
         }
 
         // Relations between parameters.
@@ -360,7 +387,7 @@ contract Tributary {
         if (bond * BPS < goal * MIN_BOND_BPS) revert BondTooLow();
 
         Tier base = baselineTier(msg.sender, goal, bond);
-        uint64 deadline = uint64(block.timestamp) + reportWindow;
+        uint64 deadline = _timestampAfter(reportWindow);
 
         id = ++campaignCount;
         _campaigns[id] = Campaign({
@@ -369,7 +396,7 @@ contract Tributary {
             baselineTier: base,
             tier: base,
             reportAccepted: false,
-            createdAt: uint64(block.timestamp),
+            createdAt: _timestamp64(),
             reportDeadline: deadline,
             duration: duration,
             openedAt: 0,
@@ -481,7 +508,7 @@ contract Tributary {
             revert FundingStillOpen();
         }
         c.liveShares = c.raised;
-        c.lastProgressAt = uint64(block.timestamp);
+        c.lastProgressAt = _timestamp64();
         emit CampaignFinalized(id, c.state, c.raised);
     }
 
@@ -550,8 +577,8 @@ contract Tributary {
         Campaign storage c = _creatorCampaign(id);
         if (c.releasePending) revert ReleaseAlreadyPending();
         c.releasePending = true;
-        c.claimableAt = uint64(block.timestamp) + challengeWindow(c.tier);
-        c.lastProgressAt = uint64(block.timestamp);
+        c.claimableAt = _timestampAfter(challengeWindow(c.tier));
+        c.lastProgressAt = _timestamp64();
         emit ReleaseRequested(id, uint256(c.tranchesClaimed) + 1, c.claimableAt);
     }
 
@@ -569,7 +596,7 @@ contract Tributary {
         c.tranchesClaimed += 1;
         c.releasePending = false;
         c.claimableAt = 0;
-        c.lastProgressAt = uint64(block.timestamp);
+        c.lastProgressAt = _timestamp64();
         _credit(c.creator, amount);
 
         bool completed = c.tranchesClaimed == schedule(c.tier).length;
@@ -714,8 +741,8 @@ contract Tributary {
     function _open(uint256 id, Campaign storage c, Tier finalTier, uint8 reportTier) private {
         c.tier = finalTier;
         c.state = State.Open;
-        c.openedAt = uint64(block.timestamp);
-        c.deadline = uint64(block.timestamp) + c.duration;
+        c.openedAt = _timestamp64();
+        c.deadline = _timestampAfter(c.duration);
         emit CampaignOpened(
             id, finalTier, c.baselineTier, c.reportAccepted, reportTier, c.flags, c.deadline
         );
@@ -831,6 +858,19 @@ contract Tributary {
         return token.balanceOf(address(this));
     }
 
+    /// @dev Never narrow a chain timestamp or store a deadline that does not fit in uint64.
+    function _timestamp64() private view returns (uint64) {
+        if (block.timestamp > type(uint64).max) revert TimestampOutOfRange();
+        return uint64(block.timestamp);
+    }
+
+    function _timestampAfter(uint64 delaySeconds) private view returns (uint64) {
+        uint256 maxTimestamp = type(uint64).max;
+        uint256 delay = uint256(delaySeconds);
+        if (block.timestamp > maxTimestamp - delay) revert TimestampOutOfRange();
+        return uint64(block.timestamp + delay);
+    }
+
     /// @dev Pull tokens in; the exact amount must arrive (ACC-6).
     function _pull(address from, uint256 amount) internal {
         uint256 balanceBefore = _balance();
@@ -864,13 +904,18 @@ contract Tributary {
         _requireReceived(balanceBefore, amount);
     }
 
-    /// @dev Push tokens out; the contract's balance must fall by exactly the amount.
+    /// @dev Push tokens out; both the contract debit and recipient credit must be exact.
     function _push(address to, uint256 amount) private {
         uint256 balanceBefore = _balance();
+        uint256 recipientBefore = token.balanceOf(to);
         _callToken(abi.encodeCall(IERC20Min.transfer, (to, amount)));
         uint256 balanceAfter = _balance();
-        bool exact = balanceBefore >= balanceAfter && balanceBefore - balanceAfter == amount;
-        if (!exact) revert UnexpectedTransferAmount();
+        uint256 recipientAfter = token.balanceOf(to);
+
+        bool exactDebit = balanceBefore >= balanceAfter && balanceBefore - balanceAfter == amount;
+        bool exactReceipt =
+            recipientAfter >= recipientBefore && recipientAfter - recipientBefore == amount;
+        if (!exactDebit || !exactReceipt) revert UnexpectedTransferAmount();
     }
 
     function _requireReceived(uint256 balanceBefore, uint256 amount) private view {

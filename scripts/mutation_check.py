@@ -73,6 +73,7 @@ MUTATIONS = [
     ("C3 withdraw not locked against reentrancy", "function withdraw(address to) external nonReentrant {", "function withdraw(address to) external {"),
     ("C3 withdraw to the zero address allowed", "if (to == address(0)) revert ZeroAddress();", ""),
     ("C3 contribute not locked against reentrancy", "function contribute(uint256 id, uint256 amount) external nonReentrant {", "function contribute(uint256 id, uint256 amount) external {"),
+    ("C3 EIP-3009 contribution not locked against reentrancy", "function contributeWithAuthorization(uint256 id, uint256 amount, Authorization calldata a)\n        external\n        nonReentrant", "function contributeWithAuthorization(uint256 id, uint256 amount, Authorization calldata a)\n        external"),
     # ---- C4
     ("C4 a backer can exit twice", "if (exited[id][msg.sender]) revert AlreadyExited();", ""),
     ("C4 non-backers can exit", "if (shares == 0) revert NotABacker();", ""),
