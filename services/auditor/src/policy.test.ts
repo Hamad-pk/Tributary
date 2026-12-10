@@ -50,7 +50,7 @@ describe("EIP-712 report compatibility", () => {
         { name: "tier", type: "uint8" }, { name: "flags", type: "uint256" },
         { name: "policyVersion", type: "uint256" }, { name: "issuedAt", type: "uint64" },
         { name: "expiry", type: "uint64" },
-      ] },
+      ] as const },
       primaryType: "Report" as const,
       message: {
         campaignId: 7n,
@@ -64,6 +64,6 @@ describe("EIP-712 report compatibility", () => {
       toHex(28, { size: 1 }),
     ]);
     expect(hashTypedData(typed)).toBe("0x800be5c7fe0d074c52f1db94cb427153e40042e8fc3166498572c45bcacf00b7");
-    expect((await recoverTypedDataAddress({ ...typed, signature })).toLowerCase()).toBe("0xabde4088af2ad8b252fe7fdaafa d2993d844a211".replaceAll(" ", ""));
+    expect((await recoverTypedDataAddress({ ...typed, signature })).toLowerCase()).toBe("0xabde4088af2ad8b252fe7fdaafad2993d844a211");
   });
 });
