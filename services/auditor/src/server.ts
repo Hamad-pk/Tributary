@@ -121,7 +121,7 @@ app.post("/api/reports", async (req,res) => {
     const hash = keccak256(toBytes(canonicalJson(content)));
     const c = await loadCampaign(id);
     if (hash.toLowerCase() !== String(c.contentHash).toLowerCase()) return res.status(409).json({ error: "The supplied campaign text does not match the content hash stored on-chain." });
-    const cacheKey = `${idKey}:${hash}:${String(c.creator).toLowerCase()}`;
+    const cacheKey = `${idKey}:${hash}:${String(c.creator).toLowerCase()}:${mode}:${mode === "live" ? (process.env.LLM_MODEL ?? "gemini-3.5-flash-lite") : "tributary-policy-v1"}:prompt-v1:policy-1`;
     const cached = reports.get(cacheKey);
     if (cached) return res.json(cached);
     const day = new Date().toISOString().slice(0,10);
