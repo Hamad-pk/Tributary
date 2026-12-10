@@ -312,7 +312,7 @@ contract C1Test is Base {
     }
 
 
-    function test_SAFE8_timeParameterCeilingsAreAcceptedExactlyAtTheCeiling() public {
+    function test_SAFE11_timeParameterCeilingsAreAcceptedExactlyAtTheCeiling() public {
         Tributary.Params memory p = productionParams();
         p.reportWindow = 1 days;
         p.minDuration = 60 days;
@@ -329,7 +329,7 @@ contract C1Test is Base {
         assertEq(x.challengeHigh(), 7 days);
     }
 
-    function test_SAFE8_eachTimeParameterAboveItsCeilingReverts() public {
+    function test_SAFE11_eachTimeParameterAboveItsCeilingReverts() public {
         Tributary.Params memory p = productionParams();
         p.reportWindow = 1 days + 1;
         _expectCeiling(p, "reportWindow");
@@ -353,7 +353,7 @@ contract C1Test is Base {
         _expectCeiling(p, "challengeHigh");
     }
 
-    function test_SAFE8_createRejectsReportDeadlineOutsideUint64BeforePullingBond() public {
+    function test_SAFE11_createRejectsReportDeadlineOutsideUint64BeforePullingBond() public {
         uint256 bond = _bond(G, 500);
         vm.warp(uint256(type(uint64).max) - t.reportWindow() + 1);
         uint256 creatorBefore = token.balanceOf(creator);
@@ -364,7 +364,7 @@ contract C1Test is Base {
         assertEq(t.campaignCount(), 0);
     }
 
-    function test_SAFE8_maximumDurationOpensWithARepresentableDeadline() public {
+    function test_SAFE11_maximumDurationOpensWithARepresentableDeadline() public {
         uint256 bond = _bond(G, 500);
         vm.prank(creator);
         uint256 id = t.createCampaign(G, t.maxDuration(), bond, keccak256("maximum duration"));
@@ -373,7 +373,7 @@ contract C1Test is Base {
         assertEq(t.campaign(id).deadline, block.timestamp + 60 days);
     }
 
-    function test_SAFE8_openRejectsFundingDeadlineOutsideUint64InsteadOfTruncating() public {
+    function test_SAFE11_openRejectsFundingDeadlineOutsideUint64InsteadOfTruncating() public {
         uint256 id = create(G, _bond(G, 500));
         uint64 duration = t.campaign(id).duration;
         vm.warp(uint256(type(uint64).max) - duration + 1);
