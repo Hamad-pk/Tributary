@@ -12,7 +12,7 @@ never touches funds.
 > tests are not proof of security.
 
 ## Working
-Locally tested only, not deployed anywhere:
+Implemented in source; GitHub Actions validation is recorded in the workflow runs; not deployed anywhere:
 - **C1:** campaign creation with a creator bond, the deterministic baseline risk tier, the release schedules.
 - **C2:** the auditor's signed EIP-712 report, which can only raise the tier; the fallback that opens a campaign
   as High when no report arrives; strict signature checking. The contract's digest matches an independent Python
@@ -29,7 +29,7 @@ Locally tested only, not deployed anywhere:
   shows it, and the creator's bond is split among the backers still in, who collect it when they exit. A bond is
   returned to the creator (completed or failed campaigns, or when nobody is left) or distributed, never both.
 
-207 Foundry tests including fuzz tests and random-sequence invariant tests. The mutation suite now
+193 Foundry test entries in the CI run: 191 unit/fuzz tests and two invariant-suite entries. The invariant harness contains 15 invariant properties plus a reachability test. The mutation suite now
 contains 105 deliberate bugs: 103 were previously reported as caught, and two new C3 mutations still
 need a fresh local mutation run (see [TESTING.md](TESTING.md)).
 

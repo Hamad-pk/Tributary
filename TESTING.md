@@ -30,8 +30,12 @@ proves TIER-2. The traceability script compares those names with the IDs defined
 | C4 exits and refunds | 17 unit and fuzz | |
 | C5 tranche release, history credit | 21 unit and fuzz | |
 | C6 abandonment, bond return and distribution | 22 unit and fuzz | |
-| Invariant suite (C3 to C6) | 15 invariants, 1 reachability test | random sequences of 15 actions |
+| Invariant suite (C3 to C6) | 15 invariant properties, 1 reachability test | Foundry reports these through two invariant-suite entries; random sequences of 15 actions |
 | C7 | not written | |
+
+The current CI output reports **193 Foundry test entries**: 191 unit/fuzz tests across C1-C6 and two
+invariant-suite entries. The 15 invariant properties are checks executed by the invariant runner,
+not 15 additional independent test entries; the separate reachability test is the second entry.
 
 Mutation catalog: 105 deliberate bugs (12 for C1, 17 for C2, 23 for C3, 13 for C4, 21 for C5, 19 for C6).
 The original 103 were previously reported as caught. Two new C3 mutations were added for the

@@ -1,7 +1,7 @@
 # Design decisions D-1 to D-10
 
 Status of every decision: **Approved** by owner delegation (see Decision authority below). The
-roadmap fixes only D-6 and D-9 in outline; the rest are the engineer's decisions. Under the
+roadmap fixes only D-6 and D-9 in outline; the rest, including the D-10 safeguards added in this correction pass, are documented engineering decisions. Under the
 roadmap's change rule, D-5 deliberately changes the roadmap's "permit contributions" plan, and that
 change is recorded here.
 
