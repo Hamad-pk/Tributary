@@ -374,7 +374,7 @@ export default function App() {
       </nav>
       <div className="wallet-area">
         <span className={chainId === chain.id ? "network-pill network-ok" : "network-pill"}>{chainId === chain.id ? "Aevum connected" : "Aevum · 44005"}</span>
-        <button className="wallet-button" onClick={connect}>{account ? short(account) : "Connect wallet"}</button>
+        <button className="wallet-button" onClick={connect}>{account && chainId !== chain.id ? "Switch network" : account ? short(account) : "Connect wallet"}</button>
       </div>
     </header>
 
