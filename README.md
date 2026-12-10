@@ -14,7 +14,7 @@ never touches funds.
 > not proof of security.
 
 ## Working
-Implemented in source; GitHub Actions validation is recorded in the workflow runs; not deployed anywhere:
+Implemented in the deployed contract; GitHub Actions validation is recorded in the workflow runs:
 - **C1:** campaign creation with a creator bond, the deterministic baseline risk tier, the release schedules.
 - **C2:** the auditor's signed EIP-712 report, which can only raise the tier; the fallback that opens a campaign
   as High when no report arrives; strict signature checking. The contract's digest matches an independent Python
@@ -34,11 +34,16 @@ Implemented in source; GitHub Actions validation is recorded in the workflow run
 193 Foundry test entries in the CI run: 191 unit/fuzz tests and two invariant-suite entries. The invariant harness contains 15 invariant properties plus a reachability test. The mutation suite contains 105 deliberate bugs, all 105 caught in a local WSL run on 10 December 2026. The separate real tUSD8 fork suite also passed 2/2 locally (see [TESTING.md](TESTING.md)).
 
 ## Current deployment
-The owner reports that the immutable contract has been deployed to Aevum Testnet and a full
-lifecycle was exercised. The public deployment address, transaction hash and deployment block
-must be added here before public submission. The frontend reads the configured address from
-VITE_TRIBUTARY_ADDRESS; the auditor service uses TRIBUTARY_ADDRESS. Do not commit signing
-keys or RPC credentials.
+- Network: Aevum Testnet (chain ID `44005`)
+- Tributary: `0x2f9e413020307df5f5d50982b4157eceebb0219f`
+- Deployment transaction: `0x12a419b91742641d01cb46109394bc5f89c3f3afb16f472f6932772b3026e9a1`
+- Deployment block: `5,341,566`
+- Immutable auditor: `0xE1d402E447557C7ac19a59d892A9506eF3471fcA`
+- Payment token: `tUSD8` (`0x456569838f1d43009A91ebA4263147Afd7233483`, 6 decimals)
+
+The owner reports that a full lifecycle was exercised. The frontend reads the configured
+address from `VITE_TRIBUTARY_ADDRESS`; the auditor service uses `TRIBUTARY_ADDRESS`. Do not
+commit signing keys or RPC credentials.
 
 ## Off-chain app (work in progress)
 - Frontend: cd apps/web && cp .env.example .env && npm install && npm run dev.
