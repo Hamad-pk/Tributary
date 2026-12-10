@@ -123,7 +123,12 @@ app.post("/api/reports", async (req,res) => {
     if (hash.toLowerCase() !== String(c.contentHash).toLowerCase()) return res.status(409).json({ error: "The supplied campaign text does not match the content hash stored on-chain." });
     const cacheKey = `${idKey}:${hash}:${String(c.creator).toLowerCase()}:${mode}:${mode === "live" ? (process.env.LLM_MODEL ?? "gemini-3.5-flash-lite") : "tributary-policy-v1"}:prompt-v1:policy-1`;
     const cached = reports.get(cacheKey);
-    if (cached) return res.json(cached);
+    if (cached) {
+      const chainNow = (await client.getBlock()).timestamp;
+      if (BigInt(cached.report.expiry) > chainNow) return res.json(cached);
+      reports.delete(cacheKey);
+      reports.delete(idKey);
+    }
     const day = new Date().toISOString().slice(0,10);
     const daily = requestsByDay.get(day) ?? 0;
     if (mode === "live" && daily >= Number(process.env.DAILY_LIVE_BUDGET ?? 20)) return res.status(429).json({ error: "Daily live-auditor budget reached. Use mock mode or the on-chain High-risk fallback." });
@@ -140,7 +145,7 @@ app.post("/api/reports", async (req,res) => {
     if (deterministic.flags & 1) assessment.tier = 2;
     if (mode === "live") requestsByDay.set(day, daily + 1);
     const finalAssessment = applyBaseline(baseline, assessment);
-    const now = BigInt(Math.floor(Date.now()/1000));
+    const now = (await client.getBlock()).timestamp;
     const report = { campaignId: id, contentHash: hash, tier: finalAssessment.tier, flags: BigInt(finalAssessment.flags), policyVersion: 1n, issuedAt: now, expiry: now + 3600n };
     const account = privateKeyToAccount(signingKey!);
     const signature = await account.signTypedData({
