@@ -17,6 +17,26 @@ a run was killed, so a broken contract cannot be left behind. **Check `git diff 
 It runs the fast unit and fuzz tests first and the slow invariant suite only for mutations those miss.
 `--no-baseline` skips the full test run it normally does first; use it when you have just run the tests.
 
+## Real tUSD8 fork tests
+
+`test/RealTUSD8Fork.t.sol` runs against a local Foundry fork of Aevum Testnet. It exercises
+real tUSD8 `transferFrom`, exact withdrawal receipt, EIP-3009 payee-only submission and
+authorization replay protection. These tests do not broadcast transactions to Aevum.
+
+Set `RPC_URL=https://rpc-test.qday.info` and `FORK_FUNDER_ADDRESS=<public-wallet-address>`
+in your local, gitignored `.env`. The funder must hold at least 3 tUSD8. Foundry impersonates
+that address only inside the local fork to fund generated test accounts; no funder private key
+is needed or read.
+
+Run:
+
+```bash
+forge test --match-contract RealTUSD8ForkTest -vvv
+```
+
+A passing local fork test is evidence for the tested token behavior at the forked block; it is
+not evidence that the token issuer cannot upgrade or freeze tUSD8 later.
+
 ## Naming
 Test names embed requirement IDs as tokens, for example `test_TIER2_reportBelowBaselineIsAcceptedButIgnored`
 proves TIER-2. The traceability script compares those names with the IDs defined in `docs/`.
@@ -38,10 +58,11 @@ invariant-suite entries. The 15 invariant properties are checks executed by the 
 not 15 additional independent test entries; the separate reachability test is the second entry.
 
 Mutation catalog: 105 deliberate bugs (12 for C1, 17 for C2, 23 for C3, 13 for C4, 21 for C5, 19 for C6).
-The original 103 were previously reported as caught. Two new C3 mutations were added for the
-EIP-3009 reentrancy guard and exact withdrawal receipt; they have not yet been run against the suite.
-Run the C3 mutation group and then the full suite before claiming all 105 are caught. A mutation is
-caught by the fast unit/fuzz stage or, if those pass, by the invariant suite.
+Local WSL validation on 10 December 2026 caught all 105 mutations (12 for C1, 17 for C2,
+23 for C3, 13 for C4, 21 for C5 and 19 for C6). This includes both new C3 cases: the EIP-3009
+contribution reentrancy guard and exact recipient receipt on withdrawal. The C3-only run and the
+full 105-mutation run both completed with zero missed mutations. A mutation is caught by the fast
+unit/fuzz stage or, if those pass, by the invariant suite.
 
 ## The invariant suite
 A handler mixes valid actions, calls that should fail, boundary time jumps, direct token donations, attempts to
