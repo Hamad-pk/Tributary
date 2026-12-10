@@ -1,7 +1,7 @@
-# Design decisions D-1 to D-9
+# Design decisions D-1 to D-10
 
 Status of every decision: **Approved** by owner delegation (see Decision authority below). The
-roadmap fixes only D-6 and D-9 in outline; the rest are the engineer's decisions. Under the
+roadmap fixes only D-6 and D-9 in outline; the rest, including the D-10 safeguards added in this correction pass, are documented engineering decisions. Under the
 roadmap's change rule, D-5 deliberately changes the roadmap's "permit contributions" plan, and that
 change is recorded here.
 
@@ -114,3 +114,11 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
 - **Costs:** live AI is never required for judging. If both providers fail, the roadmap's rule
   stands: drop the live-AI claim from the pitch and ship the mock.
 - **Evidence:** docs/evidence/llm-signup-run-2.md and llm-signup-run-3.md.
+
+
+## D-10 Bounded time configuration and exact outgoing receipt
+- **Decision:** impose constructor ceilings of 1 day for the report window, 60 days for minimum and maximum funding durations, 30 days for the idle limit, and 7 days for each challenge window. All stored timestamp conversions and deadline additions are checked against the `uint64` range. Withdrawals must decrease Tributary's token balance and increase the selected recipient's token balance by exactly the credited amount.
+- **Alternatives:** leave time parameters uncapped and rely on deployer care; verify only the contract's outgoing balance delta; or support fee-on-transfer behavior and account for the recipient's reduced receipt.
+- **Why:** deployment parameters are part of the contract's safety boundary. Oversized durations can make opening impossible, while unchecked casts can silently truncate timestamps. A withdrawal that clears `owed` while the recipient receives less violates the pull-ledger promise.
+- **Costs:** unusual deployment windows are rejected. Any tUSD8 upgrade that changes outgoing transfer receipt semantics will cause withdrawals to revert rather than silently short-pay users.
+- **Evidence:** SAFE-11 boundary tests, ACC-8 recipient-fee test, and checked timestamp helpers. Real tUSD8 fork verification remains outstanding.

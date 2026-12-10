@@ -66,6 +66,16 @@ Boundary rules (each gets an exact-boundary test): `contribute` allowed while
 | P-11 | History credit | a campaign counts as completed only if, at completion, at least 3 distinct backers are still in with stakes totalling at least 5 tUSD8 | Friction against trivial reputation farming; not a sybil defence |
 | P-12 | Report validity | signed `expiry` at most 24 hours after `issuedAt` | Limits stale or replayed reports |
 
+**Enforced time-parameter ceilings:** `reportWindow` is at most 1 day; `minDuration` and
+`maxDuration` are each at most 60 days; `idleLimit` is at most 30 days; and each challenge
+window is at most 7 days. The constructor rejects values above these ceilings. Existing lower
+floors and parameter relationships remain in force. Production values in this table sit within
+these limits; compressed demo values remain valid.
+
+The contract stores timestamps and deadlines as `uint64`. Every conversion from
+`block.timestamp` and every addition that produces a stored deadline is checked; out-of-range
+values revert instead of truncating or wrapping.
+
 **Demo deployments** pass compressed windows to the constructor, but the contract enforces floors
 (D-6): every window at least 30 seconds, funding duration at least 60 seconds, idle limit at
 least 120 seconds. The frontend reads the parameters on-chain and shows a demo-mode banner.
@@ -103,8 +113,11 @@ exited, `cum[k]` the cumulative schedule in bps, and `k` the number of tranches 
 - **Pull ledger**: exits, claims and bond returns only credit `owed[account]`.
   `withdraw(to)` zeroes `owed` first, then transfers.
 - **Token calls**: tUSD8 is called only in `createCampaign`, `contribute*` and `withdraw`.
-- **Strict receipt**: every incoming transfer checks the balance delta and reverts unless it
-  equals the requested amount.
+- **Strict incoming receipt**: every incoming transfer checks the contract balance delta and
+  reverts unless it equals the requested amount.
+- **Strict outgoing receipt**: every withdrawal checks both the contract's exact debit and the
+  recipient's exact balance increase. A token that withholds a recipient-side fee causes the
+  withdrawal to revert, preserving the caller's owed balance.
 - **Donations**: tokens sent directly to the contract are never credited to anyone.
 
 ## 7. Functions (cards are written per increment)
@@ -169,6 +182,7 @@ accepted but ignored by the max rule.
 | ACC-5 | Tokens sent directly to the contract are never credited to anyone |
 | ACC-6 | Every incoming transfer is checked by balance delta and the call reverts unless it equals the requested amount |
 | ACC-7 | `owed` is zeroed before any token transfer in `withdraw` |
+| ACC-8 | Every withdrawal debits the contract and credits the chosen recipient by exactly the owed amount; a mismatch reverts without consuming the owed balance |
 | SAFE-6 | Time boundaries are exactly as in LIFECYCLE and each has a boundary test |
 | SAFE-7 | At most one report is accepted per campaign, and only while PendingReport |
 | SAFE-8 | The constructor enforces the demo floors; no window or threshold can be set below them |
@@ -176,10 +190,11 @@ accepted but ignored by the max rule.
 | AUTH-7 | A contribution authorization is bound to its campaign and can only be used through the payee path |
 | SAFE-9 | `createCampaign` enforces goal bounds, duration bounds, a non-zero content hash, and a bond of at least 5% and at most 100% of the goal, with no rounding in the creator's favour |
 | SAFE-10 | Contributions are accepted only while a campaign is Open and before its deadline, for at least the minimum amount, and never so that the total raised exceeds the goal |
+| SAFE-11 | Constructor time parameters cannot exceed the documented ceilings; timestamp conversions and stored-deadline additions are checked before narrowing to uint64 |
 
 ## 11. Owner decisions
 
-The owner delegated every design decision to the engineer, so P-1 to P-12 and D-1 to D-9 are
+The owner delegated every design decision to the engineer, so P-1 to P-12 and D-1 to D-10 are
 approved as written (see DESIGN-DECISIONS, Decision authority). Answers received:
 
 1. Demo funds: 5 tUSD8 and 1 tQDAY. Handled by reuse and lower demo thresholds (section 4).

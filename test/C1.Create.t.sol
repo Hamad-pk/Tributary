@@ -31,6 +31,11 @@ contract C1Test is Base {
         new Tributary(IERC20Min(address(token)), auditor, p);
     }
 
+    function _expectCeiling(Tributary.Params memory p, bytes32 name) internal {
+        vm.expectRevert(abi.encodeWithSelector(Tributary.ParameterAboveCeiling.selector, name));
+        new Tributary(IERC20Min(address(token)), auditor, p);
+    }
+
     // ------------------------------------------------------------------ TIER-1: baseline policy
     uint256 internal constant G = 1_000 * ONE;
 
@@ -304,6 +309,78 @@ contract C1Test is Base {
         assertEq(t.challengeWindow(Tributary.Tier.Low), 2 days);
         assertEq(t.challengeWindow(Tributary.Tier.Medium), 4 days);
         assertEq(t.challengeWindow(Tributary.Tier.High), 7 days);
+    }
+
+    function test_SAFE11_timeParameterCeilingsAreAcceptedExactlyAtTheCeiling() public {
+        Tributary.Params memory p = productionParams();
+        p.reportWindow = 1 days;
+        p.minDuration = 60 days;
+        p.maxDuration = 60 days;
+        p.idleLimit = 30 days;
+        p.challengeLow = 7 days;
+        p.challengeMedium = 7 days;
+        p.challengeHigh = 7 days;
+        Tributary x = new Tributary(IERC20Min(address(token)), auditor, p);
+        assertEq(x.reportWindow(), 1 days);
+        assertEq(x.minDuration(), 60 days);
+        assertEq(x.maxDuration(), 60 days);
+        assertEq(x.idleLimit(), 30 days);
+        assertEq(x.challengeHigh(), 7 days);
+    }
+
+    function test_SAFE11_eachTimeParameterAboveItsCeilingReverts() public {
+        Tributary.Params memory p = productionParams();
+        p.reportWindow = 1 days + 1;
+        _expectCeiling(p, "reportWindow");
+        p = productionParams();
+        p.minDuration = 60 days + 1;
+        _expectCeiling(p, "minDuration");
+        p = productionParams();
+        p.maxDuration = 60 days + 1;
+        _expectCeiling(p, "maxDuration");
+        p = productionParams();
+        p.idleLimit = 30 days + 1;
+        _expectCeiling(p, "idleLimit");
+        p = productionParams();
+        p.challengeLow = 7 days + 1;
+        _expectCeiling(p, "challengeLow");
+        p = productionParams();
+        p.challengeMedium = 7 days + 1;
+        _expectCeiling(p, "challengeMedium");
+        p = productionParams();
+        p.challengeHigh = 7 days + 1;
+        _expectCeiling(p, "challengeHigh");
+    }
+
+    function test_SAFE11_createRejectsReportDeadlineOutsideUint64BeforePullingBond() public {
+        uint256 bond = _bond(G, 500);
+        vm.warp(uint256(type(uint64).max) - t.reportWindow() + 1);
+        uint256 creatorBefore = token.balanceOf(creator);
+        vm.prank(creator);
+        vm.expectRevert(Tributary.TimestampOutOfRange.selector);
+        t.createCampaign(G, 7 days, bond, keccak256("edge timestamp"));
+        assertEq(token.balanceOf(creator), creatorBefore);
+        assertEq(t.campaignCount(), 0);
+    }
+
+    function test_SAFE11_maximumDurationOpensWithARepresentableDeadline() public {
+        uint256 bond = _bond(G, 500);
+        uint64 maximumDuration = t.maxDuration();
+        vm.prank(creator);
+        uint256 id = t.createCampaign(G, maximumDuration, bond, keccak256("maximum duration"));
+        vm.warp(t.campaign(id).reportDeadline + 1);
+        t.openWithoutReport(id);
+        assertEq(t.campaign(id).deadline, block.timestamp + 60 days);
+    }
+
+    function test_SAFE11_openRejectsFundingDeadlineOutsideUint64InsteadOfTruncating() public {
+        uint256 id = create(G, _bond(G, 500));
+        uint64 duration = t.campaign(id).duration;
+        vm.warp(uint256(type(uint64).max) - duration + 1);
+        vm.expectRevert(Tributary.TimestampOutOfRange.selector);
+        t.openWithoutReport(id);
+        assertEq(uint8(t.campaign(id).state), uint8(Tributary.State.PendingReport));
+        assertEq(t.campaign(id).bondHeld, t.campaign(id).bond);
     }
 
     // ------------------------------------------------------------------ SAFE-9: creation bounds

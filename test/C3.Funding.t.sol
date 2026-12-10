@@ -558,6 +558,25 @@ contract C3Test is Base {
         }
     }
 
+    function test_THR10_reentrantEIP3009ContributionIsBlocked() public {
+        HookToken h = _useHookToken();
+        uint256 id = openCampaign(G);
+        Tributary.Authorization memory outer = _auth(id, 100 * ONE, bytes32(uint256(101)));
+        Tributary.Authorization memory inner = _auth(id, 10 * ONE, bytes32(uint256(102)));
+        uint256 aliceBefore = token.balanceOf(alice);
+
+        h.arm(address(t), abi.encodeCall(t.contributeWithAuthorization, (id, 10 * ONE, inner)));
+        vm.prank(makeAddr("relayer"));
+        t.contributeWithAuthorization(id, 100 * ONE, outer);
+
+        assertTrue(h.hookFired(), "the receiveWithAuthorization hook must run");
+        assertFalse(h.hookSucceeded(), "nested EIP-3009 contribution must be blocked");
+        assertEq(bytes4(h.hookResult()), Tributary.Reentrancy.selector);
+        assertEq(t.campaign(id).raised, 100 * ONE, "only the outer contribution is recorded");
+        assertEq(t.contributions(id, alice), 100 * ONE);
+        assertEq(token.balanceOf(alice), aliceBefore - 100 * ONE);
+    }
+
     function test_AUTH3_THR11_aBlockedDestinationOnlyBlocksThatCall() public {
         _credit(alice, 40 * ONE);
         _credit(bob, 60 * ONE);
@@ -602,6 +621,22 @@ contract C3Test is Base {
         vm.prank(alice);
         t.withdraw(alice);
         assertEq(t.owed(alice), 0);
+    }
+
+    function test_ACC8_recipientFeeOnWithdrawalRevertsAndPreservesLedger() public {
+        _credit(alice, 100 * ONE);
+        uint256 aliceBefore = token.balanceOf(alice);
+        uint256 contractBefore = token.balanceOf(address(t));
+        token.setFeeBps(100);
+
+        vm.prank(alice);
+        vm.expectRevert(Tributary.UnexpectedTransferAmount.selector);
+        t.withdraw(alice);
+
+        assertEq(t.owed(alice), 100 * ONE, "owed balance survives the reverted transfer");
+        assertEq(t.totalOwed(), 100 * ONE);
+        assertEq(token.balanceOf(alice), aliceBefore, "recipient did not receive a short payment");
+        assertEq(token.balanceOf(address(t)), contractBefore, "contract transfer was rolled back");
     }
 
     function test_ACC6_anOutgoingTransferThatTakesMoreThanTheAmountReverts() public {
