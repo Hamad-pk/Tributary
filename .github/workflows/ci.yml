@@ -37,6 +37,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Dependency audit report
+        run: npm audit --json || true
       - name: Typecheck and build
         run: npm run build
       - name: Unit and red-team tests
@@ -53,5 +55,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Dependency audit report
+        run: npm audit --json || true
       - name: Production build
         run: npm run build
