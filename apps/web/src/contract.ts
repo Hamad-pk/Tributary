@@ -35,6 +35,7 @@ export const abi = parseAbi([
   "function requestRelease(uint256 id)",
   "function claimTranche(uint256 id)",
   "function reclaimBond(uint256 id)",
+  "function markAbandoned(uint256 id)",
   "function nextRelease(uint256 id) view returns (uint256)",
   "function schedule(uint8 tier) pure returns (uint16[])",
   "event CampaignCreated(uint256 indexed id,address indexed creator,uint256 goal,uint64 duration,uint256 bond,bytes32 contentHash,uint8 baselineTier,uint64 reportDeadline)",
