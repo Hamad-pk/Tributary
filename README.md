@@ -29,9 +29,7 @@ Implemented in source; GitHub Actions validation is recorded in the workflow run
   shows it, and the creator's bond is split among the backers still in, who collect it when they exit. A bond is
   returned to the creator (completed or failed campaigns, or when nobody is left) or distributed, never both.
 
-193 Foundry test entries in the CI run: 191 unit/fuzz tests and two invariant-suite entries. The invariant harness contains 15 invariant properties plus a reachability test. The mutation suite now
-contains 105 deliberate bugs: 103 were previously reported as caught, and two new C3 mutations still
-need a fresh local mutation run (see [TESTING.md](TESTING.md)).
+193 Foundry test entries in the CI run: 191 unit/fuzz tests and two invariant-suite entries. The invariant harness contains 15 invariant properties plus a reachability test. The mutation suite contains 105 deliberate bugs, all 105 caught in a local WSL run on 10 December 2026, including both new C3 regressions (see [TESTING.md](TESTING.md)).
 
 ## Unfinished
 Auditor rotation (C7), the auditor service, the frontend and deployment to Aevum.
