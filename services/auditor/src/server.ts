@@ -141,7 +141,7 @@ app.post("/api/reports", async (req,res) => {
     if (mode === "live") requestsByDay.set(day, daily + 1);
     const finalAssessment = applyBaseline(baseline, assessment);
     const now = BigInt(Math.floor(Date.now()/1000));
-    const report = { campaignId: id, contentHash: hash, tier: finalAssessment.tier, flags: finalAssessment.flags, policyVersion: 1n, issuedAt: now, expiry: now + 3600n };
+    const report = { campaignId: id, contentHash: hash, tier: finalAssessment.tier, flags: BigInt(finalAssessment.flags), policyVersion: 1n, issuedAt: now, expiry: now + 3600n };
     const account = privateKeyToAccount(signingKey!);
     const signature = await account.signTypedData({
       domain: { name: "Tributary", version: "1", chainId, verifyingContract: contractAddress },
