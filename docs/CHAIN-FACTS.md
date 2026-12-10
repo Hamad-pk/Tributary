@@ -66,7 +66,7 @@ Run 3 is [evidence/llm-signup-run-3.md](evidence/llm-signup-run-3.md).
 |---|---|
 | Daily request limit of the pinned Google model (owner reads it in AI Studio); until known the live budget defaults to 20 calls per day | owner |
 | Explorer "Full Match" instead of "Partial Match" (hypothesis: `bytecode_hash = "none"` removes the metadata hash the explorer compares) | test at the first real deployment |
-| EIP-3009 on the real tUSD8: only the payee can submit a receive authorization, and a used nonce cannot be reused (the spike exercised only the success case; our tests use a mock of these rules) | fork test in the testing phase |
+| Real tUSD8 EIP-3009 payee-only submission and nonce replay rejection | Verified by `test/RealTUSD8Fork.t.sol` on a local Aevum fork: 2/2 tests passed on 10 Dec 2026; no live transaction was sent |
 | ERC-8004 registry on Aevum (optional) | later |
 | Other DoraHacks entries in the crowdfunding track | re-check when visible |
 | Who holds the proxy admin key (the account is a plain key, owner unknown) | cannot be settled on-chain; stated as an assumption in ACTORS-AND-TRUST |
