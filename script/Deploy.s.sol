@@ -36,7 +36,9 @@ contract DeployScript is Script {
         console2.log("tUSD8:", tokenAddress);
         console2.log("Auditor (deployer):", deployer);
         console2.log("Report window (seconds):", p.reportWindow);
-        console2.log("Challenge windows (seconds):", p.challengeLow, p.challengeMedium, p.challengeHigh);
+        console2.log(
+            "Challenge windows (seconds):", p.challengeLow, p.challengeMedium, p.challengeHigh
+        );
         console2.log("Minimum goal (tUSD8 base units):", p.minGoal);
     }
 
