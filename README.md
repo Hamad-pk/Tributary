@@ -6,10 +6,10 @@ AI risk assessment, signed by an auditor key, can only **escalate** that tier, n
 it. Backers can exit at any time with their pro-rata share of what is still locked. The AI
 never touches funds.
 
-> **Status: C1–C6 implemented; contract not yet frozen or deployed.** The contract build and test
-> suite are checked in GitHub Actions. Real-token fork tests, static analysis and an independent
-> critical review remain open. C7, the auditor service and the frontend are unfinished. Passing
-> tests are not proof of security.
+> **Status: C1–C6 implemented; contract is not yet deployed.** GitHub Actions validates the
+> full Foundry suite. The real tUSD8 fork suite passed 2/2 locally on 10 December 2026. Static
+> analysis and an independent critical review remain open. C7, the hosted auditor service and
+> the frontend are unfinished. Passing tests are not proof of security.
 
 ## Working
 Implemented in source; GitHub Actions validation is recorded in the workflow runs; not deployed anywhere:
@@ -29,10 +29,10 @@ Implemented in source; GitHub Actions validation is recorded in the workflow run
   shows it, and the creator's bond is split among the backers still in, who collect it when they exit. A bond is
   returned to the creator (completed or failed campaigns, or when nobody is left) or distributed, never both.
 
-193 Foundry test entries in the CI run: 191 unit/fuzz tests and two invariant-suite entries. The invariant harness contains 15 invariant properties plus a reachability test. The mutation suite contains 105 deliberate bugs, all 105 caught in a local WSL run on 10 December 2026, including both new C3 regressions (see [TESTING.md](TESTING.md)).
+193 Foundry test entries in the CI run: 191 unit/fuzz tests and two invariant-suite entries. The invariant harness contains 15 invariant properties plus a reachability test. The mutation suite contains 105 deliberate bugs, all 105 caught in a local WSL run on 10 December 2026. The separate real tUSD8 fork suite also passed 2/2 locally (see [TESTING.md](TESTING.md)).
 
 ## Unfinished
-Auditor rotation (C7), the auditor service, the frontend and deployment to Aevum.
+Auditor rotation (C7), the hosted auditor service and the frontend. Deployment tooling is in [DEPLOYMENT.md](DEPLOYMENT.md); no Tributary instance has been deployed yet.
 See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Lineage note
