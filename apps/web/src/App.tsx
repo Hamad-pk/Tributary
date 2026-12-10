@@ -158,23 +158,30 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (selected === undefined) { setDetail(undefined); setReport(undefined); return; }
+    if (selected === undefined) { setDetail(undefined); setReleaseSchedule([]); return; }
     const c = campaigns.find(x => x.id === selected);
     setDetail(c);
     if (!c) return;
     publicClient.readContract({ address, abi, functionName: "schedule", args: [c.tier] })
       .then((v: any) => setReleaseSchedule(v.map(Number))).catch(() => setReleaseSchedule([]));
+  }, [selected, campaigns]);
+
+  useEffect(() => {
+    if (selected === undefined) { setReport(undefined); setContent(blank); return; }
     const local = localStorage.getItem("tributary:campaign-content:" + selected);
     const localContent = local ? JSON.parse(local) : null;
     fetch(auditorApi + "/api/campaigns/" + selected)
       .then(r => { if (!r.ok) throw new Error("No report found"); return r.json(); })
       .then(data => {
         setReport({ ...data, content: data.content || data.report?.content || localContent });
-        if (data.content || data.report?.content) setContent(data.content || data.report.content);
-        else if (localContent) setContent(localContent);
+        const loadedContent = data.content || data.report?.content || localContent;
+        if (loadedContent) setContent(loadedContent);
       })
-      .catch(() => { setReport({ content: localContent }); if (localContent) setContent(localContent); });
-  }, [selected, campaigns]);
+      .catch(() => {
+        setReport({ content: localContent });
+        if (localContent) setContent(localContent);
+      });
+  }, [selected]);
 
   const run = async (label: string, fn: () => Promise<any>) => {
     setBusy(true); setError(""); setTx(undefined);
