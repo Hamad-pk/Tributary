@@ -74,6 +74,7 @@ export default function App() {
   const [tokenBalance, setTokenBalance] = useState<bigint>();
   const [filter, setFilter] = useState("all");
   const scannedThrough = useRef<bigint>(deploymentBlock - 1n);
+  const campaignsRef = useRef<Campaign[]>([]);
   const wallet = useMemo(
     () => window.ethereum && account ? createWalletClient({ account, chain, transport: custom(window.ethereum) }) : undefined,
     [account]
@@ -112,7 +113,7 @@ export default function App() {
     }
     try {
       const latest = await publicClient.getBlockNumber();
-      const foundIds = new Set<string>(campaigns.map(c => c.id.toString()));
+      const foundIds = new Set<string>(campaignsRef.current.map(c => c.id.toString()));
       let from = scannedThrough.current + 1n;
       while (from <= latest) {
         const to = from + 999n > latest ? latest : from + 999n;
@@ -132,13 +133,14 @@ export default function App() {
         return { id, ...c } as Campaign;
       }));
       rows.sort((a, b) => a.id > b.id ? -1 : 1);
+      campaignsRef.current = rows;
       setCampaigns(rows);
     } catch (e) {
       setError(friendlyError(e));
     } finally {
       setLoading(false);
     }
-  }, [campaigns]);
+  }, []);
 
   useEffect(() => {
     void refresh();
