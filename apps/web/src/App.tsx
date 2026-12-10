@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createWalletClient, custom, formatUnits, keccak256, parseUnits, stringToHex, toHex, type Address } from "viem";
+import { createWalletClient, custom, encodeAbiParameters, formatUnits, keccak256, parseUnits, stringToHex, toHex, type Address } from "viem";
 import { abi, address, auditorApi, chain, deploymentBlock, erc20Abi, explorer, publicClient, stateNames, tierNames, tokenAddress } from "./contract";
 
 declare global { interface Window { ethereum?: any } }
@@ -52,6 +52,28 @@ export default function App() {
  const selectedContent=report?.content;
  const balanceOwed=async()=>account?await publicClient.readContract({address,abi,functionName:"owed",args:[account]} as any) as bigint:0n;
  const contribute=async()=>{if(!selected||!wallet||!account)throw new Error("Select a campaign and connect wallet.");const value=parseUnits(amount,6);await run("Approve contribution",async()=>{const {request}=await publicClient.simulateContract({account,address:tokenAddress,abi:erc20Abi,functionName:"approve",args:[address,value]});return wallet.writeContract(request);});await run("Contribute",()=>write("contribute",[selected,value]));};
+ const contributeWithAuthorization=async()=>{
+  if(!selected||!wallet||!account)throw new Error("Select a campaign and connect wallet.");
+  const value=parseUnits(amount,6);
+  const salt=toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const nonce=keccak256(encodeAbiParameters([{type:"uint256"},{type:"bytes32"}],[selected,salt]));
+  const validAfter=0n;
+  const validBefore=(await publicClient.getBlock()).timestamp+600n;
+  await run("Sign and contribute",async()=>{
+   const signature=await wallet.signTypedData({
+    account,
+    domain:{name:"tUSD8",version:"2",chainId:44005,verifyingContract:tokenAddress},
+    types:{ReceiveWithAuthorization:[
+     {name:"from",type:"address"},{name:"to",type:"address"},{name:"value",type:"uint256"},
+     {name:"validAfter",type:"uint256"},{name:"validBefore",type:"uint256"},{name:"nonce",type:"bytes32"}
+    ]},
+    primaryType:"ReceiveWithAuthorization",
+    message:{from:account,to:address,value,validAfter,validBefore,nonce}
+   });
+   const auth={from:account,validAfter,validBefore,salt,v:parseInt(signature.slice(130,132),16),r:signature.slice(0,66) as `0x${string}`,s:("0x"+signature.slice(66,130)) as `0x${string}`};
+   return write("contributeWithAuthorization",[selected,value,auth]);
+  });
+ };
  return <div className="shell">
   <header><a className="brand" href="#"><span className="mark">T</span><span>tributary<small>FUNDING WITH ACCOUNTABILITY</small></span></a><nav><button className={tab==="explore"?"active":""} onClick={()=>setTab("explore")}>Explore</button><button className={tab==="create"?"active":""} onClick={()=>setTab("create")}>Create</button><button className={tab==="dashboard"?"active":""} onClick={()=>setTab("dashboard")}>My activity</button></nav><button className="connect" onClick={connect}>{account?short(account):"Connect wallet"}</button></header>
   <main><div className="mock-banner"><span className="pulse"></span>{auditorMode==="live"?"LIVE MODEL AUDITOR · DETERMINISTIC SAFETY CHECKS":auditorMode==="mock"?"DETERMINISTIC MOCK AUDITOR · REPRODUCIBLE DEMO MODE":auditorMode==="offline"?"AUDITOR SERVICE OFFLINE · ON-CHAIN HIGH-RISK FALLBACK AVAILABLE":"CHECKING AUDITOR MODE"}</div><section className="hero"><div><div className="eyebrow">A BETTER WAY TO BACK IDEAS</div><h1>Capital should move<br/><em>at the speed of trust.</em></h1><p>Back promising projects with transparent risk tiers, staged funding and the freedom to exit while funds remain locked.</p><div className="hero-actions"><button className="primary" onClick={()=>setTab("explore")}>Explore campaigns <span>↗</span></button><button className="quiet" onClick={()=>setTab("create")}>Start a campaign</button></div></div><div className="hero-art"><div className="orbit orbit-a"></div><div className="orbit orbit-b"></div><div className="orb">T</div><div className="float-card"><span>RISK-BASED RELEASE</span><strong>Trust, by design.</strong><small>ON AEVUM TESTNET · tUSD8</small></div></div></section>
@@ -67,7 +89,7 @@ export default function App() {
    {report?.report&&<p className="muted">Auditor: {report.report.mode||"signed report"} · {report.report.rationale||report.rationale||"Risk report recorded on-chain."}</p>}
    {selectedContent&&<div className="report"><h3>{selectedContent.title}</h3><p>{selectedContent.description}</p><b>Deliverables</b><ul>{selectedContent.deliverables.map((x:string)=><li key={x}>{x}</li>)}</ul>{selectedContent.evidenceLinks?.length>0&&<><b>Evidence</b><ul>{selectedContent.evidenceLinks.map((x:string)=><li key={x}><a href={x} target="_blank" rel="noreferrer">{x}</a></li>)}</ul></>}<small>Content hash verified by auditor API against on-chain hash.</small></div>}
    <div className="callout">Funds remain locked according to the on-chain tranche schedule. Backers can exit after funding finalizes, taking their pro-rata share of what remains locked.</div>
-   <label>Contribution amount (tUSD8)<input value={amount} onChange={e=>setAmount(e.target.value)}/></label><button className="primary wide" disabled={busy||!account||detail.state!==2} onClick={()=>void contribute()}>Approve & contribute</button>
+   <label>Contribution amount (tUSD8)<input value={amount} onChange={e=>setAmount(e.target.value)}/></label><button className="primary wide" disabled={busy||!account||detail.state!==2} onClick={()=>void contributeWithAuthorization()}>Sign & contribute in one transaction</button><button className="secondary wide" disabled={busy||!account||detail.state!==2} onClick={()=>void contribute()}>Approve & contribute (fallback)</button>
    <div className="actions"><button disabled={busy||detail.state!==1} onClick={()=>selectedContent?void submitReport(detail.id,selectedContent):setError("Campaign text is not available on this device. Re-open it on the device where it was created, or use the on-chain High-risk fallback.")}>Generate & submit auditor report</button><button disabled={busy||detail.state!==1} onClick={()=>void run("Open as High",()=>write("openWithoutReport",[detail.id]))}>Open without report (High)</button><button disabled={busy||![2,3,4,6].includes(detail.state)} onClick={()=>void run("Exit campaign",()=>write("exit",[detail.id]))}>Exit campaign</button><button disabled={busy||detail.state!==2} onClick={()=>void run("Finalize",()=>write("finalize",[detail.id]))}>Finalize funding</button><button disabled={busy||detail.state!==4} onClick={()=>void run("Request tranche",()=>write("requestRelease",[detail.id]))}>Request tranche</button><button disabled={busy||detail.state!==4} onClick={()=>void run("Claim tranche",()=>write("claimTranche",[detail.id]))}>Claim tranche</button><button disabled={busy||detail.state!==4} onClick={()=>void run("Mark abandoned",()=>write("markAbandoned",[detail.id]))}>Mark abandoned (after idle limit)</button><button disabled={busy||detail.bondSettled||!(detail.state===3||detail.state===5||(detail.state===4&&detail.liveShares===0n))} onClick={()=>void run("Reclaim creator bond",()=>write("reclaimBond",[detail.id]))}>Reclaim bond</button><button disabled={busy} onClick={()=>void refresh()}>Refresh on-chain data</button></div>
    <a className="explorer-link" href={`${explorer}/address/${address}`} target="_blank" rel="noreferrer">View contract on explorer ↗</a>
   </aside></div>}
