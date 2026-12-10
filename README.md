@@ -6,10 +6,12 @@ AI risk assessment, signed by an auditor key, can only **escalate** that tier, n
 it. Backers can exit at any time with their pro-rata share of what is still locked. The AI
 never touches funds.
 
-> **Status: C1–C6 implemented; contract is not yet deployed.** GitHub Actions validates the
-> full Foundry suite. The real tUSD8 fork suite passed 2/2 locally on 10 December 2026. Static
-> analysis and an independent critical review remain open. C7, the hosted auditor service and
-> the frontend are unfinished. Passing tests are not proof of security.
+> **Status: C1–C6 implemented; deployed to Aevum Testnet (chain ID 44005).** The owner has
+> verified the deployment transaction, contract bytecode, immutable auditor address and tUSD8
+> token metadata on-chain, and reports that a full lifecycle was exercised. The frontend and
+> auditor API are implemented on the `feat/auditor-frontend-demo` branch; hosted deployment,
+> live signing and independent security review remain open. C7 is deferred. Passing tests are
+> not proof of security.
 
 ## Working
 Implemented in source; GitHub Actions validation is recorded in the workflow runs; not deployed anywhere:
