@@ -13,7 +13,7 @@ declare global { interface Window { ethereum?: any } }
 type Campaign = {
   id: bigint; creator: Address; state: number; baselineTier: number; tier: number;
   reportAccepted: boolean; reportDeadline: bigint; deadline: bigint; goal: bigint;
-  bond: bigint; contentHash: \`0x\${string}\`; flags: bigint; raised: bigint; locked: bigint;
+  bond: bigint; contentHash: `0x${string}`; flags: bigint; raised: bigint; locked: bigint;
   liveShares: bigint; backerCount: number; tranchesClaimed: number; releasePending: boolean;
   claimableAt: bigint; bondHeld: bigint; bondSettled: boolean;
 };
@@ -30,8 +30,8 @@ const canonical = (c: Content) => JSON.stringify({
   evidenceLinks: c.evidenceLinks.slice(0, 8).map(x => cleanText(x, 500)).filter(Boolean),
   title: cleanText(c.title, 120)
 });
-const money = (v: bigint) => \`\${formatUnits(v, 6)} tUSD8\`;
-const short = (s: string) => \`\${s.slice(0, 6)}…\${s.slice(-4)}\`;
+const money = (v: bigint) => `${formatUnits(v, 6)} tUSD8`;
+const short = (s: string) => `${s.slice(0, 6)}…${s.slice(-4)}`;
 const flags = ["Prompt injection", "Unrealistic goal", "Vague deliverables", "No evidence", "Urgency pressure", "Empty/off-topic", "Suspected impersonation", "Prohibited content"];
 const pageFromHash = (): Page => {
   const path = window.location.hash.replace(/^#\/?/, "");
@@ -81,7 +81,7 @@ export default function App() {
   );
 
   const navigate = (next: Page) => {
-    window.history.pushState({}, "", next === "campaigns" ? "#/campaigns" : \`#/\${next}\`);
+    window.history.pushState({}, "", next === "campaigns" ? "#/campaigns" : `#/${next}`);
     setPage(next);
     setError("");
   };
@@ -183,7 +183,7 @@ export default function App() {
       setTx({ label, status: "pending", hash, message: "Transaction submitted. Waiting for network confirmation…" });
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") throw new Error("Transaction reverted");
-      setTx({ label, status: "confirmed", hash, message: \`\${label} confirmed on Aevum Testnet.\` });
+      setTx({ label, status: "confirmed", hash, message: `${label} confirmed on Aevum Testnet.` });
       await refresh();
       return true;
     } catch (e) {
@@ -314,8 +314,8 @@ export default function App() {
           const auth = {
             from: account!, validAfter, validBefore, salt,
             v: parseInt(signature.slice(130, 132), 16),
-            r: signature.slice(0, 66) as \`0x\${string}\`,
-            s: ("0x" + signature.slice(66, 130)) as \`0x\${string}\`
+            r: signature.slice(0, 66) as `0x${string}`,
+            s: ("0x" + signature.slice(66, 130)) as `0x${string}`
           };
           return write("contributeWithAuthorization", [detail.id, value, auth]);
         });
@@ -343,7 +343,7 @@ export default function App() {
 
   const openCampaign = (id: bigint) => { setSelected(id); navigate("campaign"); };
   const visibleCampaigns = campaigns.filter(c => filter === "all" || (filter === "open" ? c.state === 2 : filter === "active" ? c.state === 4 : c.state === 1 || c.state === 3 || c.state === 5 || c.state === 6));
-  const campaignHref = (id: bigint) => \`\${explorer}/address/\${address}\`;
+  const campaignHref = (id: bigint) => `${explorer}/address/${address}`;
   const auditorLabel = auditorMode === "live"
     ? "LIVE AUDITOR · REPORTS SIGNED BY CONFIGURED AUDITOR"
     : auditorMode === "mock"
@@ -383,7 +383,7 @@ export default function App() {
           <strong>{error ? "Action needs attention" : tx?.status === "pending" ? "Transaction pending" : tx?.status === "failed" ? "Transaction failed" : "Transaction confirmed"}</strong>
           <span>{error || tx?.message}</span>
         </div>
-        {tx?.hash && <a href={\`\${explorer}/tx/\${tx.hash}\`} target="_blank" rel="noreferrer">View transaction ↗</a>}
+        {tx?.hash && <a href={`${explorer}/tx/${tx.hash}`} target="_blank" rel="noreferrer">View transaction ↗</a>}
         <button className="feedback-close" onClick={() => { setError(""); setTx(undefined); }} aria-label="Dismiss">×</button>
       </section>}
 
@@ -408,10 +408,10 @@ export default function App() {
         {loading && campaigns.length === 0 ? <div className="empty-state">Loading campaigns from Aevum Testnet…</div> :
           visibleCampaigns.length === 0 ? <div className="empty-state"><strong>No campaigns in this view.</strong><span>{campaigns.length === 0 ? "Be the first to publish a campaign on Tributary." : "Try another filter to see more campaigns."}</span><button className="button-primary" onClick={() => navigate("create")}>Create campaign</button></div> :
           <div className="campaign-grid">{visibleCampaigns.map(c => <button className="campaign-card" key={String(c.id)} onClick={() => openCampaign(c.id)}>
-            <div className="campaign-card-top"><span className="campaign-id">CAMPAIGN / {String(c.id).padStart(4, "0")}</span><span className={\`status-chip status-\${c.state}\`}>{stateNames[c.state] || "Unknown"}</span></div>
+            <div className="campaign-card-top"><span className="campaign-id">CAMPAIGN / {String(c.id).padStart(4, "0")}</span><span className={`status-chip status-${c.state}`}>{stateNames[c.state] || "Unknown"}</span></div>
             <h3>Campaign #{c.id.toString()}</h3><p className="creator-line">Created by <strong>{short(c.creator)}</strong></p>
-            <div className="risk-line"><span>Risk assessment</span><strong className={\`risk-text risk-\${c.tier}\`}>{tierNames[c.tier]} risk</strong></div>
-            <div className="funding-progress"><div><span>{money(c.raised)} raised</span><span>{money(c.goal)} goal</span></div><i><b style={{ width: \`\${Math.min(100, Number(c.raised * 100n / (c.goal || 1n)))}%\` }} /></i></div>
+            <div className="risk-line"><span>Risk assessment</span><strong className={`risk-text risk-${c.tier}`}>{tierNames[c.tier]} risk</strong></div>
+            <div className="funding-progress"><div><span>{money(c.raised)} raised</span><span>{money(c.goal)} goal</span></div><i><b style={{ width: `${Math.min(100, Number(c.raised * 100n / (c.goal || 1n)))}%` }} /></i></div>
             <div className="campaign-card-footer"><span>{c.backerCount} backers</span><span>View campaign <b>↗</b></span></div>
           </button>)}</div>}
         <div className="protocol-note"><strong>Funds do not move because of an AI score.</strong><span>Risk tiers influence the on-chain release schedule. Backers retain an exit option while funds remain locked.</span></div>
@@ -420,16 +420,16 @@ export default function App() {
       {page === "campaign" && <section className="page-view">
         <button className="back-link" onClick={() => navigate("campaigns")}>← All campaigns</button>
         {!detail ? <div className="empty-state">Select a campaign from the campaign list to view its details.</div> : <>
-          <div className="detail-heading"><div><span className="eyebrow">CAMPAIGN / {String(detail.id).padStart(4, "0")}</span><h1>Campaign #{detail.id.toString()}</h1><p>Created by <strong>{detail.creator}</strong></p></div><span className={\`status-chip status-\${detail.state}\`}>{stateNames[detail.state]}</span></div>
+          <div className="detail-heading"><div><span className="eyebrow">CAMPAIGN / {String(detail.id).padStart(4, "0")}</span><h1>Campaign #{detail.id.toString()}</h1><p>Created by <strong>{detail.creator}</strong></p></div><span className={`status-chip status-${detail.state}`}>{stateNames[detail.state]}</span></div>
           <div className="detail-layout">
             <div className="detail-main">
-              <section className="surface-card"><div className="card-section-heading"><div><span className="eyebrow">PROJECT OVERVIEW</span><h2>{content.title || \`Campaign #\${detail.id}\`}</h2></div><button className="text-link-button" onClick={() => navigate("report")}>View risk report ↗</button></div>
+              <section className="surface-card"><div className="card-section-heading"><div><span className="eyebrow">PROJECT OVERVIEW</span><h2>{content.title || `Campaign #${detail.id}`}</h2></div><button className="text-link-button" onClick={() => navigate("report")}>View risk report ↗</button></div>
                 <p className="body-copy">{content.description || "The campaign description is not stored on-chain. Open it on the browser where it was created or inspect the content hash and auditor report below."}</p>
                 {content.deliverables?.filter(Boolean).length > 0 && <><h3 className="subheading">Planned deliverables</h3><ul className="deliverable-list">{content.deliverables.filter(Boolean).map((x, i) => <li key={i}><span>{String(i + 1).padStart(2, "0")}</span>{x}</li>)}</ul></>}
                 {content.evidenceLinks?.filter(Boolean).length > 0 && <><h3 className="subheading">Supporting evidence</h3><div className="evidence-list">{content.evidenceLinks.filter(Boolean).map((x, i) => <a key={i} href={x} target="_blank" rel="noreferrer">{x} ↗</a>)}</div></>}
               </section>
               <section className="surface-card"><div className="card-section-heading"><div><span className="eyebrow">FUNDING PROGRESS</span><h2>{money(detail.raised)} <small>raised</small></h2></div><span className="goal-label">Goal {money(detail.goal)}</span></div>
-                <div className="large-progress"><i><b style={{ width: \`\${Math.min(100, Number(detail.raised * 100n / (detail.goal || 1n)))}%\` }} /></i></div>
+                <div className="large-progress"><i><b style={{ width: `${Math.min(100, Number(detail.raised * 100n / (detail.goal || 1n)))}%` }} /></i></div>
                 <div className="metric-row"><div><small>BACKERS</small><strong>{detail.backerCount}</strong></div><div><small>LOCKED</small><strong>{money(detail.locked)}</strong></div><div><small>CREATOR BOND</small><strong>{money(detail.bond)}</strong></div></div>
               </section>
               <section className="surface-card"><span className="eyebrow">RELEASE CONDITIONS</span><h2>Milestone schedule</h2><p className="muted-copy">The schedule is selected by the campaign's final on-chain risk tier.</p>
@@ -437,7 +437,7 @@ export default function App() {
               </section>
             </div>
             <aside className="detail-side">
-              <section className="risk-card"><span className="eyebrow">ON-CHAIN RISK CARD</span><div className={\`risk-score risk-\${detail.tier}\`}>{tierNames[detail.tier]}<small>risk tier</small></div>
+              <section className="risk-card"><span className="eyebrow">ON-CHAIN RISK CARD</span><div className={`risk-score risk-${detail.tier}`}>{tierNames[detail.tier]}<small>risk tier</small></div>
                 <div className="risk-comparison"><div><small>BASELINE</small><strong>{tierNames[detail.baselineTier]}</strong></div><div><small>FINAL TIER</small><strong>{tierNames[detail.tier]}</strong></div></div>
                 <p>{detail.reportAccepted ? "A signed auditor report was accepted by the contract." : "No signed auditor report has been accepted. The campaign may use the on-chain High-risk fallback."}</p>
                 {detail.flags > 0n && <div className="flag-list">{flags.filter((_, i) => (detail.flags & (1n << BigInt(i))) !== 0n).map(f => <span key={f}>{f}</span>)}</div>}
@@ -497,7 +497,7 @@ export default function App() {
             <div className="dashboard-metrics"><div><small>tUSD8 BALANCE</small><strong>{tokenBalance === undefined ? "—" : money(tokenBalance)}</strong></div><div><small>WITHDRAWABLE</small><strong>{owed === undefined ? "—" : money(owed)}</strong></div><div><small>YOUR CAMPAIGNS</small><strong>{campaigns.filter(c => c.creator.toLowerCase() === account.toLowerCase()).length}</strong></div></div>
             <section className="surface-card withdraw-card"><div><span className="eyebrow">PULL PAYMENT</span><h2>Withdraw available funds</h2><p className="muted-copy">Tributary uses pull payments. Funds credited to your address must be withdrawn explicitly.</p></div><div className="withdraw-form"><label className="field-label">Recipient address<input value={withdrawTo || account} onChange={e => setWithdrawTo(e.target.value)} /></label><button className="button-primary" disabled={busy || !account} onClick={() => doAction("Withdraw available funds", "withdraw", [((withdrawTo || account) as Address)])}>Withdraw</button></div></section>
             <div className="section-heading compact-heading"><div><span className="eyebrow">CAMPAIGNS YOU CREATED</span><h2>Your campaigns</h2></div><span className="count-pill">{campaigns.filter(c => c.creator.toLowerCase() === account.toLowerCase()).length} total</span></div>
-            <div className="dashboard-list">{campaigns.filter(c => c.creator.toLowerCase() === account.toLowerCase()).map(c => <button className="dashboard-campaign" key={String(c.id)} onClick={() => openCampaign(c.id)}><div><span className="campaign-id">CAMPAIGN / {String(c.id).padStart(4, "0")}</span><strong>Campaign #{c.id.toString()}</strong><small>{money(c.raised)} raised of {money(c.goal)}</small></div><div><span className={\`status-chip status-\${c.state}\`}>{stateNames[c.state]}</span><b>Manage ↗</b></div></button>)}</div>
+            <div className="dashboard-list">{campaigns.filter(c => c.creator.toLowerCase() === account.toLowerCase()).map(c => <button className="dashboard-campaign" key={String(c.id)} onClick={() => openCampaign(c.id)}><div><span className="campaign-id">CAMPAIGN / {String(c.id).padStart(4, "0")}</span><strong>Campaign #{c.id.toString()}</strong><small>{money(c.raised)} raised of {money(c.goal)}</small></div><div><span className={`status-chip status-${c.state}`}>{stateNames[c.state]}</span><b>Manage ↗</b></div></button>)}</div>
           </>}
       </section>}
 
@@ -505,7 +505,7 @@ export default function App() {
         <button className="back-link" onClick={() => navigate("campaign")}>← Back to campaign</button>
         <div className="form-heading"><span className="eyebrow">RISK TRANSPARENCY</span><h1>Auditor report</h1><p>Inspect the campaign content, risk tier and signed report metadata. A report is not a guarantee of project success.</p></div>
         {!detail ? <div className="empty-state">Open a campaign first to view its report.</div> : <>
-          <div className="report-header-card"><div><small>CAMPAIGN</small><strong>#{detail.id.toString()} · {content.title || "Untitled campaign"}</strong><span>Content hash: {detail.contentHash}</span></div><div className={\`risk-score risk-\${detail.tier}\`}>{tierNames[detail.tier]}<small>on-chain tier</small></div></div>
+          <div className="report-header-card"><div><small>CAMPAIGN</small><strong>#{detail.id.toString()} · {content.title || "Untitled campaign"}</strong><span>Content hash: {detail.contentHash}</span></div><div className={`risk-score risk-${detail.tier}`}>{tierNames[detail.tier]}<small>on-chain tier</small></div></div>
           <div className="report-layout">
             <section className="surface-card"><span className="eyebrow">REPORT CONTENT</span><h2>Project information reviewed</h2>
               <h3 className="subheading">{content.title || "Campaign content unavailable"}</h3><p className="body-copy">{content.description || "The original project text is not available in this browser. The contract still stores its content hash."}</p>
@@ -513,7 +513,7 @@ export default function App() {
               {content.evidenceLinks?.filter(Boolean).length > 0 && <><h3 className="subheading">Evidence</h3><div className="evidence-list">{content.evidenceLinks.filter(Boolean).map((v, i) => <a key={i} href={v} target="_blank" rel="noreferrer">{v} ↗</a>)}</div></>}
             </section>
             <aside className="report-side">
-              <section className="risk-card"><span className="eyebrow">ON-CHAIN RESULT</span><div className={\`risk-score risk-\${detail.tier}\`}>{tierNames[detail.tier]}<small>risk tier</small></div><div className="risk-comparison"><div><small>BASELINE</small><strong>{tierNames[detail.baselineTier]}</strong></div><div><small>FINAL</small><strong>{tierNames[detail.tier]}</strong></div></div><p>{detail.reportAccepted ? "The contract accepted a signed auditor report." : "No signed report has been accepted on-chain."}</p>
+              <section className="risk-card"><span className="eyebrow">ON-CHAIN RESULT</span><div className={`risk-score risk-${detail.tier}`}>{tierNames[detail.tier]}<small>risk tier</small></div><div className="risk-comparison"><div><small>BASELINE</small><strong>{tierNames[detail.baselineTier]}</strong></div><div><small>FINAL</small><strong>{tierNames[detail.tier]}</strong></div></div><p>{detail.reportAccepted ? "The contract accepted a signed auditor report." : "No signed report has been accepted on-chain."}</p>
                 {detail.flags > 0n && <div className="flag-list">{flags.filter((_, i) => (detail.flags & (1n << BigInt(i))) !== 0n).map(f => <span key={f}>{f}</span>)}</div>}
               </section>
               <section className="surface-card metadata-card"><span className="eyebrow">REPORT VERIFICATION</span>
@@ -522,7 +522,7 @@ export default function App() {
                 <div className="metadata-row"><small>On-chain acceptance</small><strong>{detail.reportAccepted ? "Accepted" : "Not accepted"}</strong></div>
                 <div className="metadata-row"><small>Policy version</small><strong>{report?.report?.policyVersion ?? report?.policyVersion ?? "—"}</strong></div>
                 <div className="metadata-row"><small>Report rationale</small><strong>{report?.report?.rationale ?? report?.rationale ?? "Not returned by service"}</strong></div>
-                <a className="text-link" href={\`\${explorer}/address/\${address}\`} target="_blank" rel="noreferrer">Verify contract on explorer ↗</a>
+                <a className="text-link" href={`${explorer}/address/${address}`} target="_blank" rel="noreferrer">Verify contract on explorer ↗</a>
               </section>
             </aside>
           </div>
