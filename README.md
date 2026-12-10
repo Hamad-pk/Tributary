@@ -31,9 +31,29 @@ Implemented in source; GitHub Actions validation is recorded in the workflow run
 
 193 Foundry test entries in the CI run: 191 unit/fuzz tests and two invariant-suite entries. The invariant harness contains 15 invariant properties plus a reachability test. The mutation suite contains 105 deliberate bugs, all 105 caught in a local WSL run on 10 December 2026. The separate real tUSD8 fork suite also passed 2/2 locally (see [TESTING.md](TESTING.md)).
 
+## Current deployment
+The owner reports that the immutable contract has been deployed to Aevum Testnet and a full
+lifecycle was exercised. The public deployment address, transaction hash and deployment block
+must be added here before public submission. The frontend reads the configured address from
+VITE_TRIBUTARY_ADDRESS; the auditor service uses TRIBUTARY_ADDRESS. Do not commit signing
+keys or RPC credentials.
+
+## Off-chain app (work in progress)
+- Frontend: cd apps/web && cp .env.example .env && npm install && npm run dev.
+- Auditor: cd services/auditor && cp .env.example .env && npm install && npm run dev.
+- Configure the same deployed address in both environments. The auditor signing key must
+  correspond to the contract's immutable auditor() address. Keep it in the service's secret
+  environment only; never paste it into chat or commit it.
+- Mock mode is the default. A report is signed only when the service has the matching auditor
+  key; otherwise let the on-chain openWithoutReport path open at High risk.
+- The service stores signed reports in a local JSON cache. Use persistent storage or replace the
+  cache adapter before deploying multiple service instances.
+- Set VITE_DEPLOYMENT_BLOCK to the deployment block so campaign event indexing stays within
+  Aevum's documented 1,000-block log-query limit.
+
 ## Unfinished
-Auditor rotation (C7), the hosted auditor service and the frontend. Deployment tooling is in [DEPLOYMENT.md](DEPLOYMENT.md); no Tributary instance has been deployed yet.
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+Auditor rotation (C7), production-grade shared storage, provider failover, live-service
+operations, independent security review and final demo rehearsal remain open. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Lineage note
 Tributary is a new product and a fresh codebase. Nothing is imported from TrustLayer or any
