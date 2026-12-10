@@ -16,10 +16,10 @@ Rows marked **limitation** are risks we reduce but do not remove; the README sta
 | THR-7 | Secrets leak (signing or provider key) | environment only, secret scan, redacted logs | AUD-8 | service, CI |
 | THR-8 | Abuse or cost exhaustion of the auditor endpoint | rate limits, size cap, daily budget | AUD-10 | service |
 | THR-9 | UI shows text that differs from what was audited | content hash recomputed by the report viewer | AUD-3 | service, UI |
-| THR-10 | Reentrancy through a contract receiver or a changed token | owed zeroed before transfer; transfers only in withdraw | ACC-7, AUTH-6 | adversarial |
+| THR-10 | Reentrancy through a contract receiver or a changed token, including the EIP-3009 callback | reentrancy lock on state-changing paths; owed zeroed before withdrawal | ACC-7, AUTH-6, test_THR10_reentrantEIP3009ContributionIsBlocked | adversarial |
 | THR-11 | One blocked or paused address blocks others | pull ledger and `withdraw(to)` | AUTH-3, ACC-1 | adversarial |
 | THR-12 | **limitation** tUSD8 issuer freezes or upgrades the token | cannot be prevented; accounting stays consistent; documented | ACC-6, ACC-1 | fork, adversarial |
-| THR-13 | Fee-on-transfer or changed token behaviour | strict balance-delta check reverts | ACC-6 | adversarial |
+| THR-13 | Fee-on-transfer or changed token behaviour on incoming or outgoing transfers | strict contract debit and exact sender/recipient balance deltas revert on mismatch | ACC-6, ACC-8 | adversarial |
 | THR-14 | Direct token donation distorts accounting | donations are never credited | ACC-5, ACC-1 | fuzz, invariant |
 | THR-15 | Signed authorization redirected or front-run | nonce bound to campaign; only payee path | AUTH-7 | adversarial |
 | THR-16 | **limitation** Creator self-funds or farms history | creator blocked from own campaign; history thresholds add friction only | AUTH-5, TIER-6 | unit |
@@ -37,3 +37,4 @@ Rows marked **limitation** are risks we reduce but do not remove; the README sta
 | THR-28 | Campaign opened with out-of-range parameters or an undersized bond | creation bounds and bond floor with no rounding in the creator's favour | SAFE-9 | unit, fuzz |
 | THR-29 | Contribution accepted outside the funding window, below the minimum, above the goal, or from the creator | one shared check for both contribution paths | SAFE-10, SAFE-6, AUTH-5 | unit, invariant |
 | THR-30 | Creator collects early tranches and goes silent | idle clock, permissionless abandonment, the bond goes to the backers still in, exits always open | SAFE-6, SAFE-5, SAFE-4 | unit, invariant |
+| THR-31 | Excessive time parameters or a timestamp/deadline that cannot fit in uint64 | constructor ceilings and checked timestamp conversion/addition | SAFE-11 | unit, adversarial |
