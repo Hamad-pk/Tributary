@@ -46,6 +46,12 @@ contract RealTUSD8ForkTest is Test {
     address internal auditor;
 
     function setUp() public {
+        // Keep ordinary CI deterministic; run this suite locally when both fork settings exist.
+        if (!vm.envExists("RPC_URL") || !vm.envExists("FORK_FUNDER_ADDRESS")) {
+            vm.skip(true);
+            return;
+        }
+
         string memory rpcUrl = vm.envString("RPC_URL");
         vm.createSelectFork(rpcUrl);
 
