@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { join } from "node:path";
 import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
@@ -34,8 +36,22 @@ app.use(cors({ origin: allowedOrigin.split(",").map(x => x.trim()) }));
 app.use(express.json({ limit: "12kb" }));
 app.use("/api/", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false }));
 const requestsByDay = new Map<string, number>();
-const reports = new Map<string, unknown>();
-const contents = new Map<string, Content>();
+const dataDir = process.env.DATA_DIR ?? ".data";
+const cacheFile = join(dataDir, "signed-reports.json");
+const reports = new Map<string, any>();
+const creatorRequests = new Map<string, number[]>();
+async function loadCache() {
+  try {
+    const parsed = JSON.parse(await readFile(cacheFile, "utf8")) as Record<string, any>;
+    for (const [key, value] of Object.entries(parsed)) reports.set(key, value);
+  } catch { /* A missing cache is a clean first run. */ }
+}
+async function persistCache() {
+  await mkdir(dataDir, { recursive: true });
+  const tmp = cacheFile + ".tmp";
+  await writeFile(tmp, JSON.stringify(Object.fromEntries(reports)), { mode: 0o600 });
+  await rename(tmp, cacheFile);
+}
 const schema = z.object({ campaignId: z.string().regex(/^\d+$/), content: z.unknown() });
 
 function requireConfig() {
@@ -73,7 +89,7 @@ app.get("/api/campaigns/:id", async (req,res) => {
     const id = BigInt(req.params.id);
     const key = id.toString();
     const [c, saved] = await Promise.all([loadCampaign(id), Promise.resolve(reports.get(key))]);
-    res.json({ content: contents.get(key) ?? null, report: saved ?? null, onchain: { contentHash: c.contentHash, baselineTier: Number(c.baselineTier), tier: Number(c.tier), state: Number(c.state) } });
+    res.json({ content: saved?.content ?? null, report: saved ?? null, onchain: { contentHash: c.contentHash, baselineTier: Number(c.baselineTier), tier: Number(c.tier), state: Number(c.state) } });
   } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : "Unable to load campaign." }); }
 });
 app.post("/api/reports", async (req,res) => {
@@ -92,9 +108,17 @@ app.post("/api/reports", async (req,res) => {
     const day = new Date().toISOString().slice(0,10);
     const daily = requestsByDay.get(day) ?? 0;
     if (mode === "live" && daily >= Number(process.env.DAILY_LIVE_BUDGET ?? 20)) return res.status(429).json({ error: "Daily live-auditor budget reached. Use mock mode or the on-chain High-risk fallback." });
+    const creatorKey = String(c.creator).toLowerCase();
+    const nowMs = Date.now();
+    const recent = (creatorRequests.get(creatorKey) ?? []).filter(t => nowMs - t < 60 * 60_000);
+    if (recent.length >= Number(process.env.PER_CREATOR_HOURLY_LIMIT ?? 5)) return res.status(429).json({ error: "This campaign creator has reached the hourly auditor limit." });
+    creatorRequests.set(creatorKey, [...recent, nowMs]);
     const baseline = Number(await client.readContract({ address: contractAddress, abi, functionName: "baselineTier", args: [c.creator, c.goal, c.bond] }));
     if (baseline !== Number(c.baselineTier)) throw new Error("Auditor baseline mismatch: refusing to sign.");
-    const assessment = mode === "live" ? await assessLive(content, c.goal) : { ...assessMock(content, c.goal), provider: "deterministic-mock", model: "tributary-policy-v1" };
+    const deterministic = assessMock(content, c.goal);
+    const assessment = mode === "live" ? await assessLive(content, c.goal) : { ...deterministic, provider: "deterministic-mock", model: "tributary-policy-v1" };
+    assessment.flags |= deterministic.flags;
+    if (deterministic.flags & 1) assessment.tier = 2;
     if (mode === "live") requestsByDay.set(day, daily + 1);
     const finalAssessment = applyBaseline(baseline, assessment);
     const now = BigInt(Math.floor(Date.now()/1000));
@@ -109,12 +133,13 @@ app.post("/api/reports", async (req,res) => {
       primaryType: "Report",
       message: report,
     });
-    const result = { report: { campaignId: id.toString(), contentHash: hash, tier: finalAssessment.tier, flags: finalAssessment.flags, policyVersion: "1", issuedAt: now.toString(), expiry: (now+3600n).toString() }, signature, rationale: finalAssessment.rationale, provider: assessment.provider, model: assessment.model, mode, promptVersion: "v1" };
+    const result = { report: { campaignId: id.toString(), contentHash: hash, tier: finalAssessment.tier, flags: finalAssessment.flags, policyVersion: "1", issuedAt: now.toString(), expiry: (now+3600n).toString() }, signature, rationale: finalAssessment.rationale, provider: assessment.provider, model: assessment.model, mode, promptVersion: "v1", content };
     reports.set(cacheKey, result);
     reports.set(idKey, result);
-    contents.set(idKey, content);
+    await persistCache();
     res.json(result);
   } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : "Auditor request failed." }); }
 });
 
+await loadCache();
 app.listen(port, () => console.log(`Tributary auditor listening on :${port} (${mode})`));
