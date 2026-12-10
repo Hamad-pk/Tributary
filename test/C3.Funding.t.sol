@@ -558,7 +558,6 @@ contract C3Test is Base {
         }
     }
 
-
     function test_THR10_reentrantEIP3009ContributionIsBlocked() public {
         HookToken h = _useHookToken();
         uint256 id = openCampaign(G);
@@ -566,10 +565,7 @@ contract C3Test is Base {
         Tributary.Authorization memory inner = _auth(id, 10 * ONE, bytes32(uint256(102)));
         uint256 aliceBefore = token.balanceOf(alice);
 
-        h.arm(
-            address(t),
-            abi.encodeCall(t.contributeWithAuthorization, (id, 10 * ONE, inner))
-        );
+        h.arm(address(t), abi.encodeCall(t.contributeWithAuthorization, (id, 10 * ONE, inner)));
         vm.prank(makeAddr("relayer"));
         t.contributeWithAuthorization(id, 100 * ONE, outer);
 
@@ -626,7 +622,6 @@ contract C3Test is Base {
         t.withdraw(alice);
         assertEq(t.owed(alice), 0);
     }
-
 
     function test_ACC8_recipientFeeOnWithdrawalRevertsAndPreservesLedger() public {
         _credit(alice, 100 * ONE);

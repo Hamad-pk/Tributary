@@ -311,7 +311,6 @@ contract C1Test is Base {
         assertEq(t.challengeWindow(Tributary.Tier.High), 7 days);
     }
 
-
     function test_SAFE11_timeParameterCeilingsAreAcceptedExactlyAtTheCeiling() public {
         Tributary.Params memory p = productionParams();
         p.reportWindow = 1 days;
