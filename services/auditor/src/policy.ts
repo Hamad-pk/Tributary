@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { keccak256, toBytes } from "viem";
 
 export const FLAGS = {
   PROMPT_INJECTION: 1 << 0,
@@ -46,11 +46,10 @@ export function canonicalJson(content: Content): string {
 }
 
 export function contentHash(content: Content): `0x${string}` {
-  return `0x${createHash("keccak256").update(canonicalJson(content), "utf8").digest("hex")}`;
+  return keccak256(toBytes(canonicalJson(content)));
 }
 
-// Node's built-in crypto does not implement Keccak-256. Keep this helper out of production use;
-// viem's keccak256 is used by the API route. This export is only the canonical serialization.
+// Uses Ethereum Keccak-256, matching Solidity keccak256 exactly.
 export function assessMock(content: Content, goal: bigint): Assessment {
   const text = [content.title, content.description, ...content.deliverables].join(" ").toLowerCase();
   let flags = 0;
