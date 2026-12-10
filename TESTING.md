@@ -8,8 +8,9 @@ forge build --sizes
 forge test                                    # default profile: 256 fuzz runs, 32 invariant runs of depth 64
 FOUNDRY_PROFILE=ci forge test                 # 2000 fuzz runs, 128 invariant runs of depth 128; what CI uses (slow)
 python3 scripts/check_traceability.py
-python3 scripts/mutation_check.py --no-baseline --only C6   # one increment's deliberate bugs
-python3 scripts/mutation_check.py --only C6 --slice 0:7     # a slice, to stay within time limits
+python3 scripts/mutation_check.py --no-baseline --only C3   # includes the two new withdrawal/auth reentrancy cases
+python3 scripts/mutation_check.py --no-baseline             # full suite; run locally in WSL
+python3 scripts/mutation_check.py --only C6 --slice 0:7      # a slice, to stay within time limits
 ```
 The mutation script keeps a backup of `src/Tributary.sol` in `.mutation_backup/` and restores it on the next start if
 a run was killed, so a broken contract cannot be left behind. **Check `git diff src/` after any interrupted run.**
@@ -32,8 +33,11 @@ proves TIER-2. The traceability script compares those names with the IDs defined
 | Invariant suite (C3 to C6) | 15 invariants, 1 reachability test | random sequences of 15 actions |
 | C7 | not written | |
 
-Mutation check: 105 deliberate bugs (12 for C1, 17 for C2, 23 for C3, 13 for C4, 21 for C5, 19 for C6), all caught by the documented mutation run.
-Each is reported as caught by the fast unit and fuzz stage or, if those pass, by the invariant suite.
+Mutation catalog: 105 deliberate bugs (12 for C1, 17 for C2, 23 for C3, 13 for C4, 21 for C5, 19 for C6).
+The original 103 were previously reported as caught. Two new C3 mutations were added for the
+EIP-3009 reentrancy guard and exact withdrawal receipt; they have not yet been run against the suite.
+Run the C3 mutation group and then the full suite before claiming all 105 are caught. A mutation is
+caught by the fast unit/fuzz stage or, if those pass, by the invariant suite.
 
 ## The invariant suite
 A handler mixes valid actions, calls that should fail, boundary time jumps, direct token donations, attempts to

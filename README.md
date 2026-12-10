@@ -6,9 +6,10 @@ AI risk assessment, signed by an auditor key, can only **escalate** that tier, n
 it. Backers can exit at any time with their pro-rata share of what is still locked. The AI
 never touches funds.
 
-> **Status: C1–C6 implemented; contract not yet frozen or deployed.** The implementation is locally
-> tested, but real-token fork tests, static analysis and an independent critical review remain open.
-> C7, the auditor service and the frontend are unfinished. Passing tests are not proof of security.
+> **Status: C1–C6 implemented; contract not yet frozen or deployed.** The contract build and test
+> suite are checked in GitHub Actions. Real-token fork tests, static analysis and an independent
+> critical review remain open. C7, the auditor service and the frontend are unfinished. Passing
+> tests are not proof of security.
 
 ## Working
 Locally tested only, not deployed anywhere:
@@ -28,8 +29,9 @@ Locally tested only, not deployed anywhere:
   shows it, and the creator's bond is split among the backers still in, who collect it when they exit. A bond is
   returned to the creator (completed or failed campaigns, or when nobody is left) or distributed, never both.
 
-207 Foundry tests including fuzz tests and random-sequence invariant tests, and a mutation check where 105
-deliberate bugs were all caught (see [TESTING.md](TESTING.md)).
+207 Foundry tests including fuzz tests and random-sequence invariant tests. The mutation suite now
+contains 105 deliberate bugs: 103 were previously reported as caught, and two new C3 mutations still
+need a fresh local mutation run (see [TESTING.md](TESTING.md)).
 
 ## Unfinished
 Auditor rotation (C7), the auditor service, the frontend and deployment to Aevum.
