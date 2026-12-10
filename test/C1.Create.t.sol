@@ -365,8 +365,9 @@ contract C1Test is Base {
 
     function test_SAFE11_maximumDurationOpensWithARepresentableDeadline() public {
         uint256 bond = _bond(G, 500);
+        uint64 maximumDuration = t.maxDuration();
         vm.prank(creator);
-        uint256 id = t.createCampaign(G, t.maxDuration(), bond, keccak256("maximum duration"));
+        uint256 id = t.createCampaign(G, maximumDuration, bond, keccak256("maximum duration"));
         vm.warp(t.campaign(id).reportDeadline + 1);
         t.openWithoutReport(id);
         assertEq(t.campaign(id).deadline, block.timestamp + 60 days);
