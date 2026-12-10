@@ -107,16 +107,13 @@ contract RealTUSD8ForkTest is Test {
         assertEq(tributary.owed(backer), 0, "owed balance was not cleared");
     }
 
-    function test_realTUSD8_receiveWithAuthorizationIsPayeeOnlyAndNonceCannotReplay()
-        public
-    {
+    function test_realTUSD8_receiveWithAuthorizationIsPayeeOnlyAndNonceCannotReplay() public {
         uint256 goal = 2 * ONE;
         uint256 bond = goal * 500 / 10_000;
         uint256 amount = ONE;
         uint256 id = _createAndOpenCampaign(goal, bond);
         bytes32 salt = keccak256("real tUSD8 payee-only integration test");
-        Tributary.Authorization memory authorization =
-            _authorization(id, amount, salt);
+        Tributary.Authorization memory authorization = _authorization(id, amount, salt);
 
         bytes32 nonce = keccak256(abi.encode(id, salt));
         uint256 backerBalanceBefore = token.balanceOf(backer);
@@ -171,10 +168,7 @@ contract RealTUSD8ForkTest is Test {
         );
     }
 
-    function _createAndOpenCampaign(uint256 goal, uint256 bond)
-        internal
-        returns (uint256 id)
-    {
+    function _createAndOpenCampaign(uint256 goal, uint256 bond) internal returns (uint256 id) {
         vm.prank(backer);
         require(token.transfer(creator, bond), "could not fund creator bond");
 
@@ -183,10 +177,7 @@ contract RealTUSD8ForkTest is Test {
 
         vm.prank(creator);
         id = tributary.createCampaign(
-            goal,
-            60,
-            bond,
-            keccak256(abi.encode("real tUSD8 fork campaign", goal, bond))
+            goal, 60, bond, keccak256(abi.encode("real tUSD8 fork campaign", goal, bond))
         );
 
         // Exercise the existing no-report fallback; no auditor key is needed for this fork test.
@@ -219,9 +210,8 @@ contract RealTUSD8ForkTest is Test {
                 nonce
             )
         );
-        bytes32 digest = keccak256(
-            abi.encodePacked("\x19\x01", token.DOMAIN_SEPARATOR(), structHash)
-        );
+        bytes32 digest =
+            keccak256(abi.encodePacked("\x19\x01", token.DOMAIN_SEPARATOR(), structHash));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(backerPk, digest);
 
         authorization = Tributary.Authorization({
