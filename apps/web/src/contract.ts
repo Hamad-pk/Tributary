@@ -16,6 +16,7 @@ export const abi = parseAbi([
   "function token() view returns (address)",
   "function auditor() view returns (address)",
   "function campaignCount() view returns (uint256)",
+  "function owed(address account) view returns (uint256)",
   "function minGoal() view returns (uint256)",
   "function minContribution() view returns (uint256)",
   "function minDuration() view returns (uint64)",
