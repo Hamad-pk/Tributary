@@ -64,7 +64,9 @@ async function loadCampaign(id: bigint) {
   if (!c || c.state === 0) throw new Error("Campaign does not exist.");
   return c;
 }
-class InvalidModelOutput extends Error {}\n\nasync function assessLive(content: Content, goal: bigint): Promise<{tier:0|1|2;flags:number;rationale:string;provider:string;model:string}> {
+class InvalidModelOutput extends Error {}
+
+async function assessLive(content: Content, goal: bigint): Promise<{tier:0|1|2;flags:number;rationale:string;provider:string;model:string}> {
   const key = process.env.LLM_API_KEY;
   if (!key) throw new Error("Live auditor selected but LLM_API_KEY is missing.");
   const model = process.env.LLM_MODEL ?? "gemini-3.5-flash-lite";
