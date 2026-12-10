@@ -627,6 +627,23 @@ contract C3Test is Base {
         assertEq(t.owed(alice), 0);
     }
 
+
+    function test_ACC8_recipientFeeOnWithdrawalRevertsAndPreservesLedger() public {
+        _credit(alice, 100 * ONE);
+        uint256 aliceBefore = token.balanceOf(alice);
+        uint256 contractBefore = token.balanceOf(address(t));
+        token.setFeeBps(100);
+
+        vm.prank(alice);
+        vm.expectRevert(Tributary.UnexpectedTransferAmount.selector);
+        t.withdraw(alice);
+
+        assertEq(t.owed(alice), 100 * ONE, "owed balance survives the reverted transfer");
+        assertEq(t.totalOwed(), 100 * ONE);
+        assertEq(token.balanceOf(alice), aliceBefore, "recipient did not receive a short payment");
+        assertEq(token.balanceOf(address(t)), contractBefore, "contract transfer was rolled back");
+    }
+
     function test_ACC6_anOutgoingTransferThatTakesMoreThanTheAmountReverts() public {
         _credit(alice, 100 * ONE);
         token.mint(address(t), 50 * ONE); // enough balance that the token can burn extra without running dry
