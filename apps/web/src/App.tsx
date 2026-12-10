@@ -28,7 +28,7 @@ export default function App() {
    for(let from=deploymentBlock;from<=latest;from+=1000n){
     const to=from+999n>latest?latest:from+999n;
     const logs=await publicClient.getLogs({address,event:abi.find((x:any)=>x.type==="event"&&x.name==="CampaignCreated") as any,fromBlock:from,toBlock:to});
-    for(const log of logs){const id=(log.args as any).id as bigint; const c=await publicClient.readContract({address,abi,functionName:"campaign",args:[id]}) as any; found.push({id,...c});}
+    for(const log of logs){const id=((log as any).args as any).id as bigint; const c=await publicClient.readContract({address,abi,functionName:"campaign",args:[id]}) as any; found.push({id,...c});}
    }
    found.sort((a,b)=>a.id>b.id?-1:1); setCampaigns(found);
   } catch(e){setError(e instanceof Error?e.message:"Could not load campaigns.");}
