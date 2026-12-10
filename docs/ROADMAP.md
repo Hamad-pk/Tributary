@@ -101,11 +101,11 @@ P4 runs in parallel with P3 because the report schema and EIP-712 typed data are
 |---|---|---|---|
 | C1 | `createCampaign`, bond, baseline tier, views | Bond floor, goal bounds, tier table, balance-delta accounting | Keep |
 | C2 | `submitReport` (EIP-712), `openWithoutReport`, tier = max(baseline, report) | Replay, expiry, wrong campaign or content hash, forged signer, report below baseline ignored | Keep |
-| C3 | `contribute`, `contributeWithPermit`, `finalize`, owed ledger, `withdraw(to)` | Minimum amount, creator blocked, permit front-run, deadline boundary, reentrancy, state zeroed before transfer | Keep |
+| C3 | `contribute` (approve) and `contributeWithAuthorization` (EIP-3009), `finalize`, owed ledger, `withdraw(to)` | Minimum amount, creator blocked, campaign-bound authorization nonce, payee-only token call, replay, deadline boundary, reentrancy, state zeroed before transfer | Keep |
 | C4 | Refunds for failed campaigns through exit | Pro-rata exactness, one exit per backer, last-exiter dust | Keep |
 | C5 | `requestRelease`, `claimTranche`, 40% first-tranche cap | Order, window boundary, amount after exits, last tranche sweep | Keep |
 | C6 | Exit in Success and Abandoned, `markAbandoned`, bond distribution, `reclaimBond` | Exit versus claim ordering, bond never both returned and distributed | Bond is cut second |
-| C7 | Timelocked auditor rotation | Cannot touch funds, timelock bounds | Cut first |
+| C7 | Timelocked auditor rotation | Cannot touch funds, timelock bounds | Deferred; not part of this hackathon submission |
 
 Cut order if time slips: C7, then the bond, then the live LLM stage (if cut, the AI claim
 is dropped from the pitch), then one-transaction permit contributions.
@@ -118,8 +118,8 @@ Never cut: the deterministic baseline, the tier-floor rule, exit rights, the pul
 - **Fuzz tests** cover pro-rata exactness, tranche amounts after exits, boundary
   exclusivity, and authorization over arbitrary callers and times.
 - **Adversarial tests** use a mock tUSD8 with blacklist and pause switches to prove one
-  blocked address never blocks another, plus donated tokens, permit front-running,
-  replayed reports and reentrant receivers.
+  blocked address never blocks another, plus donated tokens, EIP-3009 payee-only enforcement and
+  replay protection, replayed reports and reentrant receivers.
 - **Invariants** use a state-aware handler mixing valid actions, invalid calls, boundary
   time jumps and direct token donations, with per-action hit counts checked so the suite
   cannot pass vacuously.
@@ -237,7 +237,7 @@ CHAIN-FACTS, DEMO-SCRIPT. Each document is written when its phase runs, not at t
 | Clear demo (10) | Four failure-first scenes, reproducible through mock mode, three clean runs |
 | Documentation (10) | README to the hackathon's requirements, full docs set, diagrams |
 | Innovation (20) | Asymmetric-authority AI with risk-tiered release |
-| Technical quality and integration (15) | EIP-712 attestations, permit, pull ledger, idempotent pipeline, fork tests on real tUSD8 |
+| Technical quality and integration (15) | EIP-712 attestations, EIP-3009 and approve-based contributions, pull ledger, idempotent pipeline, fork tests on real tUSD8 |
 | Real-world utility (15) | Sourced problem statement, business model and distribution plan, QDay mainnet path |
 | Safety, trust and controls (15) | Bounded auditor, bond, exit rights, red-team suite, threat matrix, honest limitations |
 
