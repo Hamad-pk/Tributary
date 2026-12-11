@@ -109,14 +109,14 @@ Copy the relevant example file and set values for your own local environment. Do
 
 | Variable | Required | Purpose / example |
 |---|---:|---|
-| VITE_CHAIN_ID | No | Chain ID; use 44005 for Aevum Testnet. |
+| VITE_CHAIN_ID | No | Present in the example file, but the current client chain definition is hard-coded to 44005; changing this variable alone does not change the network. |
 | VITE_RPC_URL | No | JSON-RPC URL; default is https://rpc-test.qday.info. |
 | VITE_TRIBUTARY_ADDRESS | Yes for app use | Address of the deployed Tributary contract. |
 | VITE_AUDITOR_API_URL | No | Auditor API base URL; local default is http://localhost:8787. |
 | VITE_EXPLORER_URL | No | Explorer base URL; default is https://explorer-test.qday.info. |
 | VITE_DEPLOYMENT_BLOCK | Recommended | Deployment block used to bound event indexing; current deployment is 5341566. |
 
-Vite exposes variables prefixed with VITE_ to browser code. Never put private keys or API secrets in frontend variables.
+Vite exposes variables prefixed with VITE_ to browser code. The current chain ID is defined in the frontend source as 44005 rather than read from VITE_CHAIN_ID. Never put private keys or API secrets in frontend variables.
 
 ### Auditor service — services/auditor/.env.example
 
