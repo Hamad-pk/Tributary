@@ -1,41 +1,36 @@
 # Actors, trust assumptions and maximum loss
 
-Status: draft for owner review. "Maximum loss" is the worst outcome for that actor if the other
-parties behave as badly as the rules allow. Amounts assume the SPEC v0 proposals.
+"Maximum loss" is the worst outcome for an actor if the other parties behave as badly as the rules allow. Amounts and examples refer to the parameters in [SPEC](SPEC.md).
 
 ## Summary
 
 | Actor | What they can do | What they must trust | Maximum loss |
 |---|---|---|---|
-| Backer | contribute, exit, withdraw | tUSD8 issuer, the Tributary code, the tier rules | Everything they contributed, if they never exit and a bad creator claims every tranche over time. Per release: at most 40% (Low), 25% (Medium) or 20% (High) of their contribution, each only after a challenge window in which they can exit. A backer who checks once per window loses at most what was already released. |
-| Creator | create, request, claim, reclaim | tUSD8 issuer, backers not all exiting | The bond, if abandoned. A late or blocked tranche is delayed, not lost. |
-| Auditor key | sign one report per campaign | nothing about funds | Cannot lose or move funds. If compromised it can only escalate tiers (griefing: slower releases) or go silent (campaigns open as High). |
-| Governor (C7) | rotate the auditor after a timelock | no one | Cannot touch funds. A malicious auditor it installs can still only escalate. |
-| Observer | call finalize, markAbandoned, submitReport, openWithoutReport | nothing | None. Every permissionless call is guarded. |
-| tUSD8 issuer / proxy admin | pause, blacklist, upgrade tUSD8 | n/a | Can freeze or take 100% of the tUSD8 the Tributary contract holds. Not preventable by Tributary. |
-| LLM provider | return text | n/a | Sees only fictional campaign data. Bad output is rejected by schema validation or ignored by the max rule. |
-| Aevum operator | order and include transactions | n/a | Testnet only; censorship or downtime delays everything. |
-| Frontend host | serve the app | n/a | A malicious frontend could mislead users; the contract and the report-hash check stay authoritative. |
+| Backer | contribute, exit, withdraw | tUSD8 issuer, the Tributary code, the tier rules | Everything they contributed if they never exit and a creator claims every tranche over time. Each release is capped by the tier schedule and follows a challenge window in which the backer can exit. |
+| Creator | create, request, claim, reclaim | tUSD8 issuer, backers not all exiting | The bond if the campaign is abandoned. A late or blocked tranche is delayed, not lost. |
+| Auditor key | sign one report per campaign | the report policy and signing-key security | Cannot move funds. A compromised key can only escalate tiers, delaying releases, or remain unavailable so campaigns open at High risk. |
+| Observer | call finalize, markAbandoned, submitReport, openWithoutReport | the contract's permissionless-call guards | No direct loss from calling these functions. |
+| tUSD8 issuer / proxy admin | pause, blacklist, upgrade tUSD8 | n/a | Can freeze or take the tUSD8 held by the Tributary contract. This risk cannot be prevented by Tributary. |
+| LLM provider | process campaign text and return an assessment | provider availability and handling of submitted data | Receives the campaign text sent for assessment. Invalid output is rejected; the contract's max rule prevents a report from lowering the baseline tier. |
+| Aevum operator | order and include transactions | n/a | Testnet censorship or downtime can delay transactions. |
+| Frontend host | serve the app | n/a | A malicious frontend could mislead users; the contract and report-hash check remain authoritative. |
 
-## The tUSD8 issuer is the largest single trust assumption
-Our spike showed tUSD8 is a proxy whose implementation and admin are readable on-chain, and the
-admin `0x6032E6e660d5C05846B7F305F8A186fA59C6fb88` has no contract code, so it is controlled by a
-single key (CHAIN-FACTS, C03 plus follow-up). The token also has pause and blacklist switches.
-Whoever holds that key can change what every tUSD8 balance means. Tributary uses a pull
-ledger and strict receipt checks to avoid making things worse, but it cannot defend against the
-issuer. We state this in the README instead of hiding it. We do not know who holds the key.
+## The tUSD8 issuer is a major trust assumption
 
-## Why the auditor is safe even when compromised
-- The contract recomputes the baseline and takes the maximum, so a signature can never lower risk.
-- A report is bound to one campaign, one content hash and one policy version, and used once.
-- The auditor has no function that moves tokens, and the property scripts in CI check there is
-  no path from the auditor or governor role to a token transfer.
+The chain investigation found that tUSD8 is an upgradeable proxy and that its implementation and admin are readable on-chain. The admin address has no contract code and appears to be a key-controlled account. The token also exposes pause and blacklist functionality. Whoever controls the proxy admin may be able to change token behavior or freeze balances. Tributary uses a pull ledger and strict receipt checks, but it cannot defend against the issuer's administrative powers. See [CHAIN-FACTS](CHAIN-FACTS.md).
 
-## Known limitations we do not claim to solve
-1. **Self-funding and fake history.** A creator can fund their own campaigns from other addresses.
-   Bond, growth limit, and minimum raised/backers for history credit add friction only.
+## Why the auditor is bounded
+
+- The contract recomputes the baseline and takes the maximum of the baseline and report tier, so a signature cannot lower risk.
+- A report is bound to one campaign, one content hash and one policy version, and is accepted at most once.
+- The auditor has no function that moves tokens. The contract's token-transfer paths are separate from report verification.
+
+## Known limitations
+
+1. **Self-funding and fake history.** A creator can fund their own campaigns from other addresses. Bond, growth limit, and minimum raised/backers for history credit add friction only.
 2. **Patient rugs.** A creator who behaves until the last tranche can still collect it unless backers exit.
-3. **Truth of claims.** Nothing verifies that a project is real; the AI sees text, not reality.
+3. **Truth of claims.** Nothing verifies that a project is real; an automated assessment evaluates submitted text, not the underlying real-world facts.
 4. **Passive backers.** Exit rights only help backers who use them.
-5. **Issuer and chain risk** as above.
-6. **Single contract.** A bug would affect all campaigns.
+5. **Issuer and chain risk** as described above.
+6. **Single contract.** A bug would affect all campaigns deployed to that instance.
+7. **Key separation.** In the current test deployment, the auditor and creator/deployer addresses are the same. The hosted auditor key therefore also has creator permissions. Do not use this deployment for meaningful funds.
