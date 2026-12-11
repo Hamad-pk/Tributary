@@ -170,16 +170,19 @@ export default function App() {
     if (selected === undefined) { setReport(undefined); setContent(blank); return; }
     const local = localStorage.getItem("tributary:campaign-content:" + selected);
     const localContent = local ? JSON.parse(local) : null;
+    const savedReportRaw = localStorage.getItem("tributary:campaign-report:" + selected);
+    const savedReport = savedReportRaw ? JSON.parse(savedReportRaw) : null;
     fetch(auditorApi + "/api/campaigns/" + selected)
       .then(r => { if (!r.ok) throw new Error("No report found"); return r.json(); })
       .then(data => {
-        setReport({ ...data, content: data.content || data.report?.content || localContent });
-        const loadedContent = data.content || data.report?.content || localContent;
+        const reportData = data.report ? data : (savedReport || data);
+        const loadedContent = data.content || data.report?.content || savedReport?.content || localContent;
+        setReport({ ...reportData, content: loadedContent });
         if (loadedContent) setContent(loadedContent);
       })
       .catch(() => {
-        setReport({ content: localContent });
-        if (localContent) setContent(localContent);
+        setReport(savedReport || { content: localContent });
+        if (savedReport?.content || localContent) setContent(savedReport?.content || localContent);
       });
   }, [selected]);
 
@@ -282,7 +285,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "The auditor could not generate a report.");
       const x = data.report;
-      await run("Submit signed risk report", () => write("submitReport", [
+      const submitted = await run("Submit signed risk report", () => write("submitReport", [
         detail.id,
         {
           campaignId: BigInt(x.campaignId), contentHash: x.contentHash, tier: x.tier,
@@ -291,6 +294,10 @@ export default function App() {
         },
         data.signature
       ]));
+      if (!submitted) return;
+      // Vercel's serverless memory/file cache is not durable; retain the signed report
+      // on the creating browser so the report viewer survives refreshes on this device.
+      localStorage.setItem("tributary:campaign-report:" + detail.id, JSON.stringify(data));
       setReport(data);
     } catch (e) { setError(friendlyError(e)); }
   };
