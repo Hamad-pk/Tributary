@@ -65,7 +65,7 @@ Run 3 is [evidence/llm-signup-run-3.md](evidence/llm-signup-run-3.md).
 | Item | How it gets settled |
 |---|---|
 | Daily request limit of the pinned Google model | confirm in the provider console before increasing the configured daily budget |
-| Explorer "Full Match" instead of "Partial Match" (hypothesis: `bytecode_hash = "none"` removes the metadata hash the explorer compares) | test at the first real deployment |
+| Explorer full-match verification | re-run source verification against the deployed Tributary contract; the recorded probe result is only a partial match |
 | Real tUSD8 EIP-3009 payee-only submission and nonce replay rejection | Verified by `test/RealTUSD8Fork.t.sol` on a local Aevum fork: 2/2 tests passed on 10 Dec 2026; no live transaction was sent |
 | ERC-8004 registry on Aevum (optional) | later |
 | Other DoraHacks entries in the crowdfunding track | re-check when visible |
