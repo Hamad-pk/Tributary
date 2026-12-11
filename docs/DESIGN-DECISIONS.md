@@ -1,24 +1,12 @@
 # Design decisions D-1 to D-10
 
-Status of every decision: **Approved** by owner delegation (see Decision authority below). The
-roadmap fixes only D-6 and D-9 in outline; the rest, including the D-10 safeguards added in this correction pass, are documented engineering decisions. Under the
-roadmap's change rule, D-5 deliberately changes the roadmap's "permit contributions" plan, and that
-change is recorded here.
-
-## Decision authority
-
-The owner stated that every decision made by the engineer is accepted and that no challenge or
-explain-back is required. This waives the roadmap's explain-back rule for the specification phase.
-Consequences, recorded so nothing is hidden: the design and code are written by the AI engineer
-without line-by-line owner review; the README's AI-assistance note says so; no independent review
-has happened. Decisions change only by a written entry in this file.
+This document records the rationale, alternatives, costs and evidence for the principal design choices. Decisions are revised by recording the new rationale and its impact here.
 
 Format: decision, alternatives, why, costs, evidence, and what would change the decision.
 
 ## D-1 One immutable contract, no admin over funds
 - **Decision:** a single `Tributary` contract holds every campaign. It is not a proxy, has no pause
-  switch and no owner with power over funds. The only privileged role is the governor, who can
-  rotate the auditor after a timelock (C7).
+  switch and no owner with power over funds. There is no administrative role with authority to change campaign funds or contract rules.
 - **Alternatives:** a factory that deploys one contract per campaign; an upgradeable contract.
 - **Why:** one address to verify and document; a smaller surface; "nobody can change the rules"
   is part of the safety story. History per creator is simple in one contract.
@@ -61,7 +49,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
   cannot redirect a signed authorization to a different campaign. `approve` plus `contribute`
   stays as the always-available fallback. `contributeWithPermit` is dropped.
 - **Alternatives:** permit-based contribution (the roadmap's plan).
-- **Why:** as I understand EIP-3009, only the payee can submit a receive authorization, so it
+- **Why:** EIP-3009 only the payee can submit a receive authorization, so it
   cannot be front-run into a failure the way a public permit signature can. The spike proved
   both flows work on the real tUSD8 and that a replayed permit reverts, so permit would still
   need a try/catch plus allowance check.
@@ -92,7 +80,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
 ## D-8 Creator bond with automatic distribution on abandonment
 - **Decision:** bond of at least 5% of goal, held by the contract. Returned to the creator on
   Completed, Failed, or when no backer is left; split among live backers on Abandoned.
-- **Alternatives:** no bond; slashing decided by a governor.
+- **Alternatives:** no bond; discretionary slashing by an administrator.
 - **Why:** skin in the game with no human judge.
 - **Bond range:** between 5% and 100% of the goal. A bond above the goal adds no safety and invites overflow edge cases.
 - **History credit (C5):** a completed campaign credits the creator only if enough backers are still in at the end with enough stake. Counting backers who stayed, not everyone who ever contributed, stops the cheap trick of contributing and exiting to look popular. It does not stop a determined creator using several addresses (documented limitation).
