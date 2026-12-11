@@ -34,20 +34,12 @@ still locked. The AI never touches funds.
 - **Function cards.** Every function is documented before it is accepted: what it does,
   why it is needed, who can call it, what can go wrong, how it is tested (by ID), and
   security considerations.
-- **Explain-back.** Before an increment is accepted, the owner explains it in their own words
-  and the engineer challenges it. Passing tests is not proof of security. *Waived by the owner for
-  the specification phase (see DESIGN-DECISIONS, Decision authority); the README discloses this.*
+- **Review.** Each increment is checked against its requirements and tests. Passing tests is not proof of security.
 - **No hidden gaps.** A feature that does not work is labelled unfinished in the README,
   never presented as working.
 - **Evidence rule.** Any claim about Aevum, tUSD8 or the hackathon rules carries a source
   or a command output. Otherwise it is marked unverified.
-- **Repository hygiene.** Repo root is `D:\tributary` (`/mnt/d/tributary` in WSL), an owner
-  decision that replaces the earlier WSL-home preference; no spaces in the path. Known cost:
-  slower builds and test runs on a Windows drive, mitigated by LF line endings
-  (`.gitattributes`), `core.fileMode=false`, and running scripts with `bash script.sh`. Docs
-  committed first so history shows design before code, no secrets (Foundry keystore for keys,
-  `.env.example` only), secret scan before the repo is public.
-- **Disclosure.** The README carries a lineage note and an honest AI-assistance note.
+- **Repository hygiene.** Keep secrets out of version control, use a local Foundry keystore for deployment keys, commit only example environment files, and run a secret scan before making the repository public. Use LF line endings and the documented shell commands for reproducible local builds.
 - **Zero budget.** Nothing in the plan may cost money. The LLM stage uses a free-tier
   provider behind an adapter (D-9), judging relies on pre-generated signed reports, and
   the mock auditor is the default.
@@ -57,8 +49,8 @@ still locked. The AI never touches funds.
 | Phase | Main outputs | Gate to pass |
 |---|---|---|
 | P0 Setup and chain facts | Repo, MIT license, `.gitignore`, CI skeleton, throwaway chain spike, chain facts register, free LLM API signup test | Spike results recorded |
-| P1 Specification set | User stories with IDs, actors and trust, decisions D-1..D-10, lifecycle, tier policy, threat-test matrix v0, invariant list, frozen report schema | Every story has acceptance IDs, every threat has a mechanism and planned test, owner can explain each decision unaided |
-| P2 Contract increments | C1..C6 with function cards and unit tests; C7 deferred | Core flow works on a fork and on Aevum, every in-scope revert path tested |
+| P1 Specification set | User stories with IDs, actors and trust, decisions D-1..D-10, lifecycle, tier policy, threat-test matrix v0, invariant list, frozen report schema | Every story has acceptance IDs, every threat has a mechanism and planned test, each decision has a documented rationale and alternatives |
+| P2 Contract increments | C1..C6 with function cards and unit tests | Core flow works on a fork and on Aevum, every in-scope revert path tested |
 | P3 Testing and security | Fuzz, adversarial, invariants, mutation check, Slither triage, fork tests, critical review | Contract freeze |
 | P4 Auditor service | Baseline mirror, schema validation, mock mode, free-tier provider adapter, signer, cache, red-team suite | Red-team gate passes, works without an API key |
 | P5 Frontend | Five pages, wallet and network handling, transaction states | Feature freeze |
@@ -88,7 +80,7 @@ P4 runs in parallel with P3 because the report schema and EIP-712 typed data are
 |---|---|---|
 | USER-STORIES | Stories US-n for backer, creator, auditor service, observer | Each has acceptance criteria with IDs |
 | ACTORS-AND-TRUST | Trust assumptions and maximum loss per actor, including the auditor key and the tUSD8 issuer | Every actor has a stated worst case |
-| DESIGN-DECISIONS | D-1 to D-9 with alternatives and reasons | Owner can defend each one aloud |
+| DESIGN-DECISIONS | D-1 to D-9 with alternatives and reasons | Each decision has a documented rationale and alternatives |
 | LIFECYCLE | State machine and time windows | Every transition has a caller and a guard |
 | TIER-POLICY | Baseline rules, tier table, policyVersion, caps | Parameters fixed and versioned |
 | AUDITOR-SPEC | Report schema, EIP-712 typed data, flag enum, failure modes | Frozen before P4 starts |
@@ -105,10 +97,8 @@ P4 runs in parallel with P3 because the report schema and EIP-712 typed data are
 | C4 | Refunds for failed campaigns through exit | Pro-rata exactness, one exit per backer, last-exiter dust | Keep |
 | C5 | `requestRelease`, `claimTranche`, 40% first-tranche cap | Order, window boundary, amount after exits, last tranche sweep | Keep |
 | C6 | Exit in Active and Abandoned, `markAbandoned`, bond distribution, `reclaimBond` | Exit versus claim ordering, bond never both returned and distributed | Keep |
-| C7 | Timelocked auditor rotation | Cannot touch funds, timelock bounds | Deferred; not part of this hackathon submission |
 
-Submission scope: C1-C6. C7 auditor rotation is deliberately deferred; the no-report fallback
-already opens a campaign as High. The C6 creator bond is implemented and retained. Live LLM
+Submission scope: C1-C6. The no-report fallback opens a campaign as High. The C6 creator bond is implemented and retained. Live LLM
 mode is optional for the demo; deterministic mock assessment and valid signed reports are the
 priority.
 Never cut: the deterministic baseline, the tier-floor rule, exit rights, the pull ledger, or a
@@ -184,15 +174,14 @@ intervention and record a backup of each scene.
 README structured to the hackathon's requirements: problem, architecture flowcharts, core
 workflows, environment variables, testnet addresses, step-by-step reproduction,
 integration depth with ABI and API examples, known constraints, roadmap, lineage note,
-authorship note.
+project lineage note.
 
 Demo script, four scenes, each an edge case:
 
 1. A creator with history gets Low tier and receives tranches.
 2. A suspicious creator with injection text is escalated to High and the injection visibly fails.
 3. A tranche is contested, backers exit and the remaining funds are refunded pro rata.
-4. A forged or out-of-bounds report is rejected on-chain and the auditor key is rotated,
-   or the auditor is unavailable and the campaign opens as High.
+4. A forged or out-of-bounds report is rejected on-chain or the auditor is unavailable and the campaign opens as High.
 
 Video: 3 to 5 minutes, link works without login. The DoraHacks form requires a GitHub
 link and a demo video.
