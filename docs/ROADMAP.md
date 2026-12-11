@@ -1,16 +1,13 @@
 # Tributary: Roadmap
 
-Aevum Builder Challenge #1 · internal planning document · schedule-free
+Aevum Builder Challenge #1 · implementation plan and project history
 
 Work is ordered by dependency, not by calendar. A phase starts when the gate of the
 previous phase passes. Dates are tracked outside this repository.
 
 ## 1. Purpose and method
 
-This roadmap is the plan followed before any contract code exists. The method is borrowed
-from TrustLayer: specification first, requirement IDs, a trust analysis with maximum loss
-per actor, a decision log, a threat-test matrix, tests that carry the IDs, properties
-enforced in CI, and honest limitations.
+This document records the project's original dependency-ordered implementation plan. It is retained as planning history; current deployment details and outstanding verification work are summarized in the README and TESTING guide. The workflow uses specification-first planning, requirement IDs, a trust analysis with maximum loss per actor, a decision log, a threat-test matrix, tests that carry the IDs, properties enforced in CI, and documented limitations.
 
 The product and every line of code are new. Nothing is imported from TrustLayer or any
 earlier repository, and the README says so.
