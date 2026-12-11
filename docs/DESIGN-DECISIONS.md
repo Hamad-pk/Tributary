@@ -6,7 +6,7 @@ Format: decision, alternatives, why, costs, evidence, and what would change the 
 
 ## D-1 One immutable contract, no admin over funds
 - **Decision:** a single `Tributary` contract holds every campaign. It is not a proxy, has no pause
-  switch and no owner with power over funds. There is no administrative role with authority to change campaign funds or contract rules.
+  switch and no privileged role with power over funds. There is no administrative role with authority to change campaign funds or contract rules.
 - **Alternatives:** a factory that deploys one contract per campaign; an upgradeable contract.
 - **Why:** one address to verify and document; a smaller surface; "nobody can change the rules"
   is part of the safety story. History per creator is simple in one contract.
