@@ -25,5 +25,37 @@ jobs:
       - uses: actions/checkout@v4
       - name: Traceability (IDs, threats, tests)
         run: python3 scripts/check_traceability.py
-# Jobs are added only when the thing they check exists (opcode check, Slither, invariants,
-# auditor red-team, frontend, secret scan). A gate that does not exist is not faked.
+  auditor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/auditor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Dependency audit report
+        run: npm audit --json || true
+      - name: Typecheck and build
+        run: npm run build
+      - name: Unit and red-team tests
+        run: npm test
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Dependency audit report
+        run: npm audit --json || true
+      - name: Production build
+        run: npm run build
