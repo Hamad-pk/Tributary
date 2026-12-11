@@ -8,6 +8,7 @@ import { createPublicClient, http, keccak256, toBytes, type Address } from "viem
 import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
 import { applyBaseline, assessMock, canonicalJson, sanitizeContent, type Content } from "./policy.js";
+import { assertAuditorSignerMatches, assertCampaignReportable } from "./security.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 8787);
@@ -103,7 +104,19 @@ async function assessLive(content: Content, goal: bigint): Promise<{tier:0|1|2;f
   }
 }
 
-app.get("/health", (_req,res) => res.json({ ok: true, service: "tributary-auditor", mode, chainId }));
+app.get("/health", async (_req,res) => {
+  try {
+    requireConfig();
+    const actualChainId = await client.getChainId();
+    if (actualChainId !== chainId) throw new Error(`RPC chain mismatch: expected ${chainId}, received ${actualChainId}.`);
+    const expectedAuditor = await client.readContract({ address: contractAddress, abi, functionName: "auditor" });
+    const configuredSigner = privateKeyToAccount(signingKey!).address;
+    assertAuditorSignerMatches(configuredSigner, expectedAuditor);
+    res.json({ ok: true, service: "tributary-auditor", mode, chainId, signerMatches: true });
+  } catch (e) {
+    res.status(503).json({ ok: false, service: "tributary-auditor", mode, chainId, error: e instanceof Error ? e.message : "Auditor health check failed." });
+  }
+});
 app.get("/api/campaigns/:id", async (req,res) => {
   try {
     requireConfig();
@@ -123,11 +136,25 @@ app.post("/api/reports", async (req,res) => {
     const hash = keccak256(toBytes(canonicalJson(content)));
     const c = await loadCampaign(id);
     if (hash.toLowerCase() !== String(c.contentHash).toLowerCase()) return res.status(409).json({ error: "The supplied campaign text does not match the content hash stored on-chain." });
+    const actualChainId = await client.getChainId();
+    if (actualChainId !== chainId) return res.status(503).json({ error: `Auditor RPC is connected to chain ${actualChainId}, expected ${chainId}.` });
+    const account = privateKeyToAccount(signingKey!);
+    const expectedAuditor = await client.readContract({ address: contractAddress, abi, functionName: "auditor" });
+    try {
+      assertAuditorSignerMatches(account.address, expectedAuditor);
+    } catch (e) {
+      return res.status(503).json({ error: e instanceof Error ? e.message : "Auditor signer configuration is invalid." });
+    }
+    const currentBlock = await client.getBlock();
+    try {
+      assertCampaignReportable(Number(c.state), c.reportDeadline, currentBlock.timestamp);
+    } catch (e) {
+      return res.status(409).json({ error: e instanceof Error ? e.message : "Campaign is not eligible for a report." });
+    }
     const cacheKey = `${idKey}:${hash}:${String(c.creator).toLowerCase()}:${mode}:${mode === "live" ? (process.env.LLM_MODEL ?? "gemini-3.5-flash-lite") : "tributary-policy-v1"}:prompt-v1:policy-1`;
     const cached = reports.get(cacheKey);
     if (cached) {
-      const chainNow = (await client.getBlock()).timestamp;
-      if (BigInt(cached.report.expiry) > chainNow) return res.json(cached);
+      if (BigInt(cached.report.expiry) > currentBlock.timestamp) return res.json(cached);
       reports.delete(cacheKey);
       reports.delete(idKey);
     }
@@ -147,9 +174,8 @@ app.post("/api/reports", async (req,res) => {
     if (deterministic.flags & 1) assessment.tier = 2;
     if (mode === "live") requestsByDay.set(day, daily + 1);
     const finalAssessment = applyBaseline(baseline, assessment);
-    const now = (await client.getBlock()).timestamp;
+    const now = currentBlock.timestamp;
     const report = { campaignId: id, contentHash: hash, tier: finalAssessment.tier, flags: BigInt(finalAssessment.flags), policyVersion: 1n, issuedAt: now, expiry: now + 3600n };
-    const account = privateKeyToAccount(signingKey!);
     const signature = await account.signTypedData({
       domain: { name: "Tributary", version: "1", chainId, verifyingContract: contractAddress },
       types: { Report: [
@@ -162,7 +188,9 @@ app.post("/api/reports", async (req,res) => {
     const result = { report: { campaignId: id.toString(), contentHash: hash, tier: finalAssessment.tier, flags: finalAssessment.flags, policyVersion: "1", issuedAt: now.toString(), expiry: (now+3600n).toString() }, signature, rationale: finalAssessment.rationale, provider: assessment.provider, model: assessment.model, mode, promptVersion: "v1", content };
     reports.set(cacheKey, result);
     reports.set(idKey, result);
-    await persistCache();
+    // Vercel function filesystems are ephemeral/read-only. Keep the warm-instance cache in memory;
+    // use a shared database/KV adapter before relying on cross-instance report persistence.
+    if (!process.env.VERCEL) await persistCache();
     res.json(result);
   } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : "Auditor request failed." }); }
 });
