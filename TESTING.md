@@ -62,7 +62,6 @@ proves TIER-2. The traceability script compares those names with the IDs defined
 | C5 tranche release, history credit | 21 unit and fuzz | |
 | C6 abandonment, bond return and distribution | 22 unit and fuzz | |
 | Invariant suite (C3 to C6) | 15 invariant properties, 1 reachability test | Foundry reports these through two invariant-suite entries; random sequences of 15 actions |
-| C7 | not written | |
 
 The current CI output reports **193 Foundry test entries**: 191 unit/fuzz tests across C1-C6 and two
 invariant-suite entries. The 15 invariant properties are checks executed by the invariant runner,
@@ -106,7 +105,6 @@ planned ID without a test. "Covered" means at least one test names the ID, not t
 
 ## Limits
 - The real-token fork tests cover the payment and EIP-3009 behaviors listed above; issuer freeze/upgrade behavior is not prevented by Tributary.
-- Auditor rotation (C7) is not written.
 - The mutation list is chosen by the engineer. It shows the tests catch those bugs, not all bugs.
 - The Python vector was generated once by an independent library. It is a strong cross-check of the encoding, not a proof.
 - No independent review has happened.

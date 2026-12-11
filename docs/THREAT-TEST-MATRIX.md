@@ -29,7 +29,6 @@ Rows marked **limitation** are risks we reduce but do not remove; the README sta
 | THR-20 | Bond both returned and distributed | single settled flag | SAFE-4 | unit, invariant |
 | THR-21 | Boundary off-by-one at deadline, finalize or window | exact boundary rules | SAFE-6 | unit |
 | THR-22 | Illegal transition or premature abandonment | guards on every transition | SAFE-1, SAFE-6 | unit, invariant |
-| THR-23 | Governor installs a hostile auditor | timelock; auditor can only escalate | AUTH-4, TIER-2 | unit |
 | THR-24 | Demo windows set to zero or too small | constructor floors | SAFE-8 | unit |
 | THR-25 | Baseline gamed with fake history or a bond | deterministic rules; growth limit; thresholds | TIER-1, TIER-6 | unit, fuzz |
 | THR-26 | A role blocks a backer's exit | no function can block `exit` | SAFE-5 | invariant |

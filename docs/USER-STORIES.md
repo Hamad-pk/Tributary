@@ -16,4 +16,3 @@ A story is accepted only when every listed ID has passing tests (traceability sc
 | US-8 | As a creator I can reclaim my bond after completion or a failed funding round, but never if it was distributed to backers. | SAFE-4, AUTH-2 | |
 | US-9 | As the auditor service I can sign one bounded report per campaign, or stay silent, and the campaign still opens safely. | TIER-2, TIER-3, AUD-5, AUD-7, AUTH-1, SAFE-7 | The service can only raise risk. |
 | US-10 | As an observer I can call finalize and markAbandoned and the contract only lets me when the rules allow it. | SAFE-1, SAFE-6 | Permissionless but guarded. |
-| US-11 | As the governor I can replace the auditor key after a timelock, and I can never touch funds. | AUTH-4, TIER-2 | Cut first if time slips (C7). |
