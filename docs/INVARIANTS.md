@@ -16,7 +16,7 @@ Handler actions: `create`, `submitReport`, `openWithoutReport`, `contribute`, `c
 | Tier is monotonic | SAFE-2, TIER-2 | Final tier is never lower than the baseline and never changes after Open | submitReport, openWithoutReport |
 | Bond exclusivity | SAFE-4 | A bond is returned or distributed, never both | markAbandoned, reclaimBond, exit |
 | Lifecycle | SAFE-1, SAFE-7, SAFE-6 | States only move along the lifecycle; one report per campaign | every action, warp |
-| Authorization | AUTH-1, AUTH-2, AUTH-3, AUTH-4, AUTH-6 | Only the right caller succeeds; no role can move tokens except through its own owed balance | every action with random callers |
+| Authorization | AUTH-1, AUTH-2, AUTH-3, AUTH-5, AUTH-6, AUTH-7 | Only the right caller succeeds; creators cannot fund their own campaigns; contribution authorizations are campaign-bound; withdrawals pay only the caller's own owed balance | every action with random callers |
 | Exit liveness | SAFE-5 | Any backer with shares in Failed, Active or Abandoned can exit | every action, invalidCall |
 
 ## Implementation status
