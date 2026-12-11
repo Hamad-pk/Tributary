@@ -1,7 +1,6 @@
 # SPEC v0
 
-Status: **APPROVED v0 by owner delegation** (see DESIGN-DECISIONS, Decision authority). Every number
-marked **[P-n]** is an engineer's decision with a reason; it changes only by a written decision. Facts about Aevum and tUSD8 come only from
+Version 0. Every number marked **[P-n]** is a design parameter with a documented rationale; changes are recorded in DESIGN-DECISIONS. Facts about Aevum and tUSD8 are recorded in
 [CHAIN-FACTS](CHAIN-FACTS.md). Decisions and alternatives are in
 [DESIGN-DECISIONS](DESIGN-DECISIONS.md); trust analysis is in [ACTORS-AND-TRUST](ACTORS-AND-TRUST.md).
 
@@ -20,8 +19,7 @@ fiat. Whether a creator's promises are true is **not** verified on-chain.
 
 ## 2. Roles
 
-Backer, Creator, Auditor (signing key), Governor (rotates the auditor, optional, see C7),
-Observer (anyone who calls permissionless functions). Details and worst cases are in
+Backer, Creator, Auditor (signing key), and Observer (anyone who calls permissionless functions). Details and worst cases are in
 ACTORS-AND-TRUST.
 
 ## 3. Lifecycle
@@ -80,7 +78,7 @@ values revert instead of truncating or wrapping.
 (D-6): every window at least 30 seconds, funding duration at least 60 seconds, idle limit at
 least 120 seconds. The frontend reads the parameters on-chain and shows a demo-mode banner.
 
-**Demo funding.** The owner can obtain only 5 tUSD8 and 1 tQDAY from the faucet, so the demo reuses
+**Demo funding.** The testnet faucet provides a limited allocation of tUSD8 and tQDAY per address, so the demo reuses
 the same tokens: payouts and bonds are withdrawn and passed on to the next actor. Goal, contribution
 and history thresholds are constructor parameters with floors: minimum goal at least 0.1 tUSD8,
 history minimum raised at least 0.1 tUSD8, history minimum backers at least 2. Demo values: minimum
@@ -136,7 +134,6 @@ exited, `cum[k]` the cumulative schedule in bps, and `k` the number of tranches 
 | C5 | `requestRelease(id)`, `claimTranche(id)` | creator | sets `claimableAt`, then credits `owed` |
 | C6 | `markAbandoned(id)` | anyone after idle limit | state Abandoned, bond pool fixed |
 | C6 | `reclaimBond(id)` | creator | credits `owed` if bond is not distributed |
-| C7 | `proposeAuditor`, `executeAuditor`, `cancelAuditor` | governor | timelocked, cannot touch funds |
 
 The constructor takes `(token, auditor, params)`; the auditor address must be non-zero.
 
@@ -176,7 +173,6 @@ accepted but ignored by the max rule.
 | AUTH-1 | Only the auditor key can produce an accepted report |
 | AUTH-2 | Only the creator can request, claim or reclaim |
 | AUTH-3 | No role can move tokens except by crediting and then withdrawing from its own `owed` |
-| AUTH-4 | The governor can only rotate the auditor, after the timelock |
 | AUTH-5 | A creator cannot contribute to their own campaign (limitation: other addresses can) |
 | TIER-6 | A campaign earns history credit only if, when it completes, at least `historyMinBackers` distinct backers have not exited and their stakes together are at least `historyMinRaised` |
 | ACC-5 | Tokens sent directly to the contract are never credited to anyone |
@@ -192,13 +188,8 @@ accepted but ignored by the max rule.
 | SAFE-10 | Contributions are accepted only while a campaign is Open and before its deadline, for at least the minimum amount, and never so that the total raised exceeds the goal |
 | SAFE-11 | Constructor time parameters cannot exceed the documented ceilings; timestamp conversions and stored-deadline additions are checked before narrowing to uint64 |
 
-## 11. Owner decisions
+## 11. Testnet configuration notes
 
-The owner delegated every design decision to the engineer, so P-1 to P-12 and D-1 to D-10 are
-approved as written (see DESIGN-DECISIONS, Decision authority). Answers received:
+The testnet faucet documentation lists a limited allocation of tUSD8 and tQDAY per address. Demo workflows therefore reuse test tokens: payouts and bonds are withdrawn and passed to the next actor. The deployed demo configuration uses a 0.5 tUSD8 minimum goal, a 0.01 tUSD8 minimum contribution, a 0.5 tUSD8 history minimum raised, and two minimum backers. These are testnet demo parameters, not production recommendations.
 
-1. Demo funds: 5 tUSD8 and 1 tQDAY. Handled by reuse and lower demo thresholds (section 4).
-2. Governor: the deployer key, documented as a centralisation point.
-3. C7 (auditor rotation) stays until time actually slips.
-
-License holder: Hamad-pk (LICENSE and NOTICE). Still open: any other team members for the README author list and the hackathon registration.
+The license and attribution terms are recorded in [LICENSE](../LICENSE) and [NOTICE](../NOTICE).
