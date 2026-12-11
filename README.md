@@ -8,9 +8,13 @@ never touches funds.
 
 > **Status: C1–C6 implemented; deployed to Aevum Testnet (chain ID 44005).** The owner has
 > verified the deployment transaction, contract bytecode, immutable auditor address and tUSD8
-> token metadata on-chain, and reports that a full lifecycle was exercised. The frontend and
-> auditor API are implemented on the `feat/auditor-frontend-demo` branch; hosted deployment,
-> live signing and independent security review remain open. C7 is deferred. Passing tests are
+> token metadata on-chain. The live test completed campaign creation, the no-report High fallback,
+> a tUSD8 contribution, backer exit/refund, and creator bond reclaim. Tranche release/claim,
+> abandonment distribution, and a signed auditor report have not yet been verified end-to-end
+> on the deployed contract. The five-view frontend and auditor API are deployed through Vercel;
+> the health endpoint reports live mode. The hosted auditor key shares the creator/deployer EOA
+> because the contract auditor is immutable. C7 is deferred. Independent security review remains open.
+> Passing tests are
 > not proof of security.
 
 ## Working
@@ -53,8 +57,17 @@ commit signing keys or RPC credentials.
   environment only; never paste it into chat or commit it.
 - Mock mode is the default. A report is signed only when the service has the matching auditor
   key; otherwise let the on-chain openWithoutReport path open at High risk.
-- The service stores signed reports in a local JSON cache. Use persistent storage or replace the
-  cache adapter before deploying multiple service instances.
+- On Vercel, signed-report content is cached only in the warm function instance; that cache is
+  not durable or shared across serverless instances. The browser also retains campaign content
+  locally on the creating device. Add a shared database/KV adapter before relying on cross-device
+  report viewing or production persistence.
+- **Key-management limitation:** the deployed contract immutable auditor is the same EOA as the
+  creator/deployer. The hosted auditor therefore holds a key that can also exercise creator-only
+  contract permissions. Keep Vercel project access tightly restricted and never reuse this key
+  outside this test deployment. For any deployment with meaningful funds, redeploy with a dedicated
+  auditor EOA distinct from the creator/deployer; this existing contract cannot rotate its auditor.
+- The current API rate limits use process memory and are best-effort on serverless hosting. They
+  reset across cold starts/instances; use a shared rate-limit store before production use.
 - Set VITE_DEPLOYMENT_BLOCK to the deployment block so campaign event indexing stays within
   Aevum's documented 1,000-block log-query limit.
 
