@@ -8,9 +8,13 @@ never touches funds.
 
 > **Status: C1–C6 implemented; deployed to Aevum Testnet (chain ID 44005).** The owner has
 > verified the deployment transaction, contract bytecode, immutable auditor address and tUSD8
-> token metadata on-chain, and reports that a full lifecycle was exercised. The five-view frontend and auditor API are deployed through Vercel; live signing is configured.
-> The deployed auditor key currently shares the creator/deployer EOA because the contract auditor
-> is immutable. C7 is deferred. Independent security review remains open. Passing tests are
+> token metadata on-chain. The live test completed campaign creation, the no-report High fallback,
+> a tUSD8 contribution, backer exit/refund, and creator bond reclaim. Tranche release/claim,
+> abandonment distribution, and a signed auditor report have not yet been verified end-to-end
+> on the deployed contract. The five-view frontend and auditor API are deployed through Vercel;
+> the health endpoint reports live mode. The hosted auditor key shares the creator/deployer EOA
+> because the contract auditor is immutable. C7 is deferred. Independent security review remains open.
+> Passing tests are
 > not proof of security.
 
 ## Working
