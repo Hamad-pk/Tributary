@@ -249,8 +249,19 @@ function submitReport(
     bytes signature
 );
 
+struct Authorization {
+    address from;
+    uint256 validAfter;
+    uint256 validBefore;
+    bytes32 salt;
+    uint8 v;
+    bytes32 r;
+    bytes32 s;
+}
+
 function openWithoutReport(uint256 id);
 function contribute(uint256 id, uint256 amount);
+function contributeWithAuthorization(uint256 id, uint256 amount, Authorization a);
 function finalize(uint256 id);
 function exit(uint256 id);
 function requestRelease(uint256 id);
